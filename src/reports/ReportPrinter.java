@@ -9,8 +9,10 @@ import java.util.*;
 public final class ReportPrinter {
     private ReportPrinter() {}
 
-    // For reports that run their own query and print their own layout:
-    // call this at the end to offer the CSV export.
+    /*
+     * Exports report to a log file
+     * allows tracing of records if ever
+     */
     public static void offerExport(Scanner s, String title, List<String> preamble,
                                    String[] headers, List<String[]> rows) {
         System.out.print("Export to CSV? (y/n): ");

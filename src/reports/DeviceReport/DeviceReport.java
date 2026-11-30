@@ -1,4 +1,3 @@
-
 package reports.DeviceReport;
 
 import java.sql.Connection;
@@ -7,12 +6,22 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
+import reports.ReportPrinter;
 
 public class DeviceReport {
 
 
     private final Connection conn;
+    private Scanner scanner;
+
+    private static final String MEMBER = "Shanric De Leon";
+    private static final String[] CSV_HEADERS = {
+        "DEVNO", "MFRCODE", "MANUFACTURER", "SERIALNO", "TYPE",
+        "ACTIVE", "PERIODS", "POINTS", "TOTAL VOLUME"
+    };
 
     public DeviceReport(Connection conn) {
         this.conn = conn;
@@ -20,6 +29,7 @@ public class DeviceReport {
 
 
     public void run(Scanner scanner) {
+        this.scanner = scanner;
 
         String startDate;
         String endDate;
@@ -186,9 +196,18 @@ public class DeviceReport {
 
             try (ResultSet rs = stmt.executeQuery()) {
 
+                // Call for Report Printer
+                List<String> header = headerLines(startDate, endDate, deviceNo, deviceType, minimumPeriods);
+                List<String[]> csvRows = new ArrayList<>();
+
                 System.out.println(
                         "\n========== DEVICE COUNTING PARTICIPATION REPORT =========="
                 );
+
+                for (String line : header) {
+                    System.out.println(line);
+                }
+                System.out.println();
 
                 System.out.printf(
                         "%-8s %-8s %-25s %-15s %-8s %-8s %-10s %-10s %-15s%n",
@@ -222,16 +241,50 @@ public class DeviceReport {
                             rs.getLong("pointcount"),
                             rs.getLong("totalvolume")
                     );
+
+                    csvRows.add(new String[] {
+                            rs.getString("devno"),
+                            rs.getString("mfrcode"),
+                            rs.getString("mfrname"),
+                            rs.getString("serialno"),
+                            rs.getString("devtype"),
+                            rs.getInt("active") == 1 ? "Active" : "Inactive",
+                            String.valueOf(rs.getLong("periodcount")),
+                            String.valueOf(rs.getLong("pointcount")),
+                            String.valueOf(rs.getLong("totalvolume"))
+                    });
                 }
 
                 System.out.println(
                         "---------------------------------------------------------------------------------------------------------------"
                 );
+                
+                if (csvRows.isEmpty()) {
+                    System.out.println("No devices match the selected filters.");
+                } else {
+                    System.out.println("Total rows found: " + csvRows.size());
+                    if (scanner != null) {
+                        ReportPrinter.offerExport(scanner, "Device Counting Participation",
+                                header, CSV_HEADERS, csvRows);
+                    }
+                }
             }
 
         } catch (SQLException e) {
             System.out.println("Error generating device report.");
             e.printStackTrace();
         }
+    }
+
+    private List<String> headerLines(String startDate, String endDate, String deviceNo,
+                                     String deviceType, long minimumPeriods) {
+        List<String> h = new ArrayList<>();
+        h.add("Member: " + MEMBER);
+        h.add("Period: " + startDate + " to " + endDate + " (inclusive)");
+        h.add("Date basis: interval start");
+        h.add("Equipment reference: " + (deviceNo.isEmpty() ? "Any" : deviceNo));
+        h.add("Device type: " + (deviceType.isEmpty() ? "All" : deviceType));
+        h.add("Minimum completed periods: " + minimumPeriods);
+        return h;
     }
 }

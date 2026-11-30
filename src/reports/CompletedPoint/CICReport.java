@@ -305,11 +305,9 @@ public class CICReport {
                 if (filterMinCount >= 0)
                     break;
             } catch (NumberFormatException e){
-                // fall through to message below
+                filterMinCount = -1;
+                System.err.println("Invalid Input. Enter a whole number, 0 or greater.");
             }
-
-            filterMinCount = -1;
-            System.err.println("Invalid Input. Enter a whole number, 0 or greater.");
         }
 
     }
