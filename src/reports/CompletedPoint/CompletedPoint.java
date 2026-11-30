@@ -34,16 +34,18 @@ import records.CountPeriod.Method;
 
 public class CompletedPoint {
     private String pointNo;
+    private String pointName;
     private Direction directn;
     private Method method;
     private int completedPeriod;
     private LocalDateTime earliestStart;
     private LocalDateTime latestStart;
 
-    public CompletedPoint(String pointNo, Direction directn, Method method, 
+    public CompletedPoint(String pointNo, String pointName, Direction directn, Method method, 
         int completedPeriod, LocalDateTime earliestStart, LocalDateTime latestStart){
 
         this.pointNo = pointNo;
+        this.pointName = pointName;
         this.directn = directn;
         this.method = method;
         this.completedPeriod = completedPeriod;
@@ -54,9 +56,12 @@ public class CompletedPoint {
 
     public String getPointNo() { return pointNo; }
 
+    public String getPointName() { return pointName; }
+
     @Override
     public String toString() {
         return pointNo + 
+               " | " + pointName + 
                " | " + directn + 
                " | " + method + 
                " | " + completedPeriod + 

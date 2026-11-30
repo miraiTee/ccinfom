@@ -5,12 +5,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Scanner;
+import records.CountPeriod.Status;
 
 public class DeletePeriods {
     private final Connection conn;
     private final Scanner s;
-
-    // Change this to the actual child/category table name.
 
     public DeletePeriods(Connection conn, Scanner s) {
         this.conn = conn;
@@ -24,7 +23,7 @@ public class DeletePeriods {
             }
 
             System.out.print("Enter the period reference to delete: ");
-            String periodNo = s.nextLine().trim();
+            String periodNo = s.nextLine().trim().toUpperCase();
 
             if (periodNo.isEmpty()) {
                 System.out.println("Period reference cannot be empty.");
@@ -40,10 +39,12 @@ public class DeletePeriods {
     private boolean showPeriods() throws SQLException {
         String sql = """
                 SELECT p.periodno,
-                    p.status,
-                    0 AS categoryrows
+                    p.pointno,
+                    p.directn,
+                    p.startat,
+                    p.status
                 FROM countperiod p
-                WHERE LOWER(p.status) = 'draft'
+                WHERE p.status = 'Draft'
                 AND NOT EXISTS (
                     SELECT 1
                     FROM vehcount v
@@ -55,17 +56,20 @@ public class DeletePeriods {
         try (PreparedStatement stmt = conn.prepareStatement(sql);
             ResultSet rs = stmt.executeQuery()) {
 
-            System.out.printf("%-20s | %-12s | %s%n",
-                    "periodno", "status", "categoryrows");
-            System.out.println("---------------------|--------------|-------------");
+            System.out.printf("%-20s | %-8s | %-12s | %-23s | %s%n",
+                    "periodno", "pointno", "directn", "startat", "status");
+            System.out.println("---------------------|----------|--------------|"
+                    + "-------------------------|-----------");
 
             boolean found = false;
             while (rs.next()) {
                 found = true;
-                System.out.printf("%-20s | %-12s | %d%n",
+                System.out.printf("%-20s | %-8s | %-12s | %-23s | %s%n",
                         rs.getString("periodno"),
-                        rs.getString("status"),
-                        rs.getInt("categoryrows"));
+                        rs.getString("pointno"),
+                        rs.getString("directn"),
+                        rs.getString("startat"),
+                        rs.getString("status"));
             }
 
             if (!found) {
@@ -78,36 +82,34 @@ public class DeletePeriods {
 
 
     private void deleteDraftPeriod(String periodNo) throws SQLException {
+        // Look first, without holding a lock, so the operator can confirm what they are deleting.
+        String[] summary = getSummary(periodNo, false);
+        String problem = deletionProblem(summary, periodNo, false);
+
+        if (problem != null) {
+            System.out.println(problem);
+            return;
+        }
+
+        System.out.printf("Delete period %s (point %s, %s, starts %s, %s)? Type DELETE to confirm: ",
+                periodNo, summary[1], summary[2], summary[3], summary[0]);
+
+        if (!"DELETE".equals(s.nextLine().trim())) {
+            System.out.println("Deletion cancelled.");
+            return;
+        }
+
         boolean originalAutoCommit = conn.getAutoCommit();
 
         try {
             conn.setAutoCommit(false);
 
-            String status = getAndLockStatus(periodNo);
+            // Lock and check again: things may have changed while the operator was typing.
+            String[] locked = getSummary(periodNo, true);
+            String lockedProblem = deletionProblem(locked, periodNo, true);
 
-            if (status == null) {
-                System.out.println("Period not found: " + periodNo);
-                conn.rollback();
-                return;
-            }
-
-            if (!"Draft".equalsIgnoreCase(status)) {
-                System.out.println(
-                        "Only Draft periods can be deleted. Current status: " + status);
-                conn.rollback();
-                return;
-            }
-
-            if (hasCategoryRows(periodNo)) {
-                System.out.println("This period has category rows.");
-                conn.rollback();
-                return;
-            }
-
-            System.out.printf("Delete period %s? Type DELETE to confirm: ", periodNo);
-
-            if (!"DELETE".equals(s.nextLine().trim())) {
-                System.out.println("Deletion cancelled.");
+            if (lockedProblem != null) {
+                System.out.println(lockedProblem);
                 conn.rollback();
                 return;
             }
@@ -115,7 +117,7 @@ public class DeletePeriods {
             String sql = "DELETE FROM countperiod WHERE periodno = ? AND status = ?";
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, periodNo);
-                stmt.setString(2, "Draft");
+                stmt.setString(2, Status.Draft.name());
 
                 if (stmt.executeUpdate() != 1) {
                     conn.rollback();
@@ -135,25 +137,51 @@ public class DeletePeriods {
         }
     }
 
-    private String getAndLockStatus(String periodNo) throws SQLException {
+    private String deletionProblem(String[] summary, String periodNo, boolean lock)
+            throws SQLException {
+        if (summary == null) {
+            return "Period not found: " + periodNo;
+        }
+
+        if (!Status.Draft.name().equals(summary[0])) {
+            return "Only Draft periods can be deleted. Current status: " + summary[0];
+        }
+
+        if (hasCategoryRows(periodNo, lock)) {
+            return "This period has category rows. Resolve them through the count-entry "
+                    + "workflow before deleting the period.";
+        }
+
+        return null;
+    }
+
+    // returns {status, pointno, directn, startat}, or null if the period does not exist
+    private String[] getSummary(String periodNo, boolean lock) throws SQLException {
         String sql = """
-                SELECT status
+                SELECT status, pointno, directn, startat
                 FROM countperiod
                 WHERE periodno = ?
-                FOR UPDATE
-                """;
+                """ + (lock ? "FOR UPDATE" : "");
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, periodNo);
 
             try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next() ? rs.getString("status") : null;
+                if (!rs.next()) {
+                    return null;
+                }
+                return new String[] {
+                        rs.getString("status"),
+                        rs.getString("pointno"),
+                        rs.getString("directn"),
+                        rs.getString("startat")
+                };
             }
         }
     }
 
-    private boolean hasCategoryRows(String periodNo) throws SQLException {
-        String sql = "SELECT 1 FROM vehcount WHERE periodno = ?";
+    private boolean hasCategoryRows(String periodNo, boolean lock) throws SQLException {
+        String sql = "SELECT 1 FROM vehcount WHERE periodno = ?" + (lock ? " FOR UPDATE" : "");
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, periodNo);

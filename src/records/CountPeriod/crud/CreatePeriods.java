@@ -22,8 +22,10 @@ public class CreatePeriods {
 
     private final ArrayList<String> activePoints = new ArrayList<>();
     private final ArrayList<String> activeDevices = new ArrayList<>();
+    private final ArrayList<String> activeDeviceLabels = new ArrayList<>();
 
-    private String pointNo;
+    private String pointNo;     
+    
     private Direction directn;
     private LocalDate startDate;
     private LocalTime startTime;
@@ -37,8 +39,15 @@ public class CreatePeriods {
     }
 
     public void run() {
+        try {
+            getPoints();
+        } catch (SQLException e) {
+            System.out.println("Could not load active points: " + e.getMessage());
+            return;
+        }
+
         if (activePoints.isEmpty()){
-            System.err.println("No active devices/points for this database");
+            System.err.println("No active points for this database");
             return;
         }
 
@@ -88,6 +97,8 @@ public class CreatePeriods {
         System.out.println("Point No.  : " + pointNo);
         System.out.println("Direction  : " + directn);
         System.out.println("Starts At  : " + startAt);
+        // The end is always 15 minutes after the start (exclusive)
+        System.out.println("Ends At    : " + (startAt == null ? null : startAt.plus(PeriodRules.PERIOD_LENGTH)));
         System.out.println("Method     : " + method);
         System.out.println("Device No. : " + devNo);
         System.out.println();
@@ -262,9 +273,14 @@ public class CreatePeriods {
     }
 
     private void updateStartAt() {
-        if (startDate != null) {
-            LocalTime time = (startTime == null) ? LocalTime.MIDNIGHT : startTime;
-            startAt = LocalDateTime.of(startDate, time);
+        if (startDate != null && startTime != null) {
+            LocalDateTime newStart = LocalDateTime.of(startDate, startTime);
+            // A device chosen for one interval may not be eligible for another
+            if (devNo != null && !newStart.equals(startAt)) {
+                devNo = null;
+                System.out.println("Interval changed, so the device was cleared. Select a device again.");
+            }
+            startAt = newStart;
         }
     }
 
@@ -287,16 +303,12 @@ public class CreatePeriods {
             int choice = s.nextInt();
             s.nextLine();
 
-            switch (choice) {
-                case 1:
-                    method = Method.Manual;
+            if (choice >= 1 && choice <= methods.length) {
+                method = methods[choice - 1];
+                if (method == Method.Manual) {
                     devNo = null;
-                    return;
-                case 2:
-                    method = Method.Device;
-                    return;
-                default:
-                    System.out.println("Invalid method selection.");
+                }
+                return;
             }
 
             System.out.println("Invalid method selection.");
@@ -305,28 +317,31 @@ public class CreatePeriods {
 
     public void setDevice() {
 
+        if (method != Method.Device){
+            System.out.println("Set the method to Device first.");
+            return;
+        }
+        if (startAt == null) {
+            System.out.println("Set the timestamp first; device availability depends on the interval.");
+            return;
+        }
+
         try {
             getDevices();
         } catch (SQLException e) {
             System.out.println("Could not refresh active devices: " + e.getMessage());
             return;
         }
-
-
-        if (method == Method.Manual){
-            System.out.println("Manual Method is set. Change it first");
-            return;
-        }
         
         if (activeDevices.isEmpty()) {
-            System.out.println("No active devices.");
+            System.out.println("No active devices are free for this interval.");
             return;
         }
 
         while (true) {
             System.out.println("Select Device:");
             for (int i = 0; i < activeDevices.size(); i++) {
-                System.out.println("[ " + (i + 1) + " ] " + activeDevices.get(i));
+                System.out.println("[ " + (i + 1) + " ] " + activeDeviceLabels.get(i));
             }
 
             System.out.print("Enter choice: ");
@@ -351,7 +366,7 @@ public class CreatePeriods {
     public void getPoints() throws SQLException {
         activePoints.clear();
 
-        String sql = "SELECT pointno FROM point WHERE active = 1";
+        String sql = "SELECT pointno FROM point WHERE active = 1 ORDER BY pointno";
         try (PreparedStatement stmt = conn.prepareStatement(sql);
             ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
@@ -362,13 +377,16 @@ public class CreatePeriods {
 
     public void getDevices() throws SQLException {
         activeDevices.clear();
+        activeDeviceLabels.clear();
 
-        String sql = "SELECT devno FROM device WHERE active = 1";
-        try (PreparedStatement stmt = conn.prepareStatement(sql);
-            ResultSet rs = stmt.executeQuery()) {
-            while (rs.next()) {
-                activeDevices.add(rs.getString("devno"));
-            }
+        if (startAt == null) {
+            return;
+        }
+
+        // Only devices that are active, free for the interval and (radars) calibrated
+        for (String[] device : PeriodRules.eligibleDevices(conn, startAt, "")) {
+            activeDevices.add(device[0]);
+            activeDeviceLabels.add(device[1]);
         }
     }
 
@@ -384,11 +402,63 @@ public class CreatePeriods {
             devNo = null;
         }
 
+        if (startAt.getMinute() % 15 != 0 || startAt.getSecond() != 0 || startAt.getNano() != 0) {
+            System.out.println("The start must be on a quarter hour.");
+            return;
+        }
+
+        LocalDateTime endAt = startAt.plus(PeriodRules.PERIOD_LENGTH);
+
         try {
-            LocalDateTime endAt = startAt.plusMinutes(15);
+            if (endAt.isAfter(PeriodRules.now(conn))) {
+                System.out.println("That interval has not finished yet.");
+                return;
+            }
+        } catch (SQLException e) {
+            System.out.println("Could not read the business time: " + e.getMessage());
+            return;
+        }
+
+        // Two operators can generate the same next number at once; the primary key
+        // rejects the second one, so try again with a fresh number.
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            if (!attemptCreate(endAt, attempt == 3)) {
+                return;
+            }
+        }
+    }
+
+    // returns true only when the insert hit a duplicate key and should be retried
+    private boolean attemptCreate(LocalDateTime endAt, boolean lastAttempt) {
+        boolean originalAutoCommit = true;
+        try {
+            originalAutoCommit = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+
+            // lock the point/device rows so two operators can't claim the same interval
+            if (!lockActive("SELECT active FROM point WHERE pointno = ? FOR UPDATE", pointNo)) {
+                System.out.println("That point is no longer active.");
+                conn.rollback();
+                return false;
+            }
+            if (devNo != null
+                    && !lockActive("SELECT active FROM device WHERE devno = ? FOR UPDATE", devNo)) {
+                System.out.println("That device is no longer active.");
+                conn.rollback();
+                return false;
+            }
 
             if (hasConflictingOverlap(pointNo, directn, startAt, endAt, devNo)) {
-                return;
+                conn.rollback();
+                return false;
+            }
+
+            // Re-check the full device rules now that the rows are locked
+            if (devNo != null && !PeriodRules.isDeviceEligible(conn, devNo, startAt, "", true)) {
+                System.out.println("That device is not eligible for this interval "
+                        + "(it is no longer active, or it is already assigned to an overlapping period).");
+                conn.rollback();
+                return false;
             }
 
             String periodNo = getNextPeriodNo(startDate);
@@ -422,10 +492,49 @@ public class CreatePeriods {
                 stmt.setInt(10, period.getRevNo());
 
                 stmt.executeUpdate();
-                System.out.println("Period created: " + period.getPeriodNo());
             }
-        } catch (SQLException | IllegalArgumentException | NullPointerException e) {
+
+            conn.commit();
+            System.out.println("Period created: " + period.getPeriodNo());
+            return false;
+        } catch (SQLException e) {
+            rollbackQuietly();
+            if (!lastAttempt && e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                return true;
+            }
             System.out.println("Could not create period: " + e.getMessage());
+            return false;
+        } catch (IllegalArgumentException e) {
+            rollbackQuietly();
+            System.out.println("Could not create period: " + e.getMessage());
+            return false;
+        } finally {
+            restoreAutoCommit(originalAutoCommit);
+        }
+    }
+
+    private boolean lockActive(String sql, String key) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, key);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() && rs.getInt(1) == 1;
+            }
+        }
+    }
+
+    private void rollbackQuietly() {
+        try {
+            conn.rollback();
+        } catch (SQLException ignored) {
+            // nothing more can be done; the original error is reported
+        }
+    }
+
+    private void restoreAutoCommit(boolean value) {
+        try {
+            conn.setAutoCommit(value);
+        } catch (SQLException ignored) {
+            // connection is unusable anyway
         }
     }
 

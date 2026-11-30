@@ -4,10 +4,15 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import records.CountPeriod.Direction;
 import records.CountPeriod.Method;
+import reports.ReportPrinter;
 
 /***
  * Member 3 owns this report. 
@@ -43,20 +48,25 @@ public class CICReport {
     private ArrayList <CompletedPoint> completedPoints = new ArrayList<>();
     private Connection conn;
 
+    // Date range (inclusive)
+    private LocalDate fromDate;
+    private LocalDate toDate;
+
     // Filters
     private ArrayList <String> distinctPoints = new ArrayList<>();
+    // An empty filter list means "no restriction" (Blank / All)
     private ArrayList <String> filterDistinctPoints = new ArrayList<>();
     private ArrayList <String> filterDirection = new ArrayList<>();
     private ArrayList <String> filterMethod = new ArrayList<>();
     // if 0, do not filter
     private int filterMinCount = -1;
 
-    /* Filters to add:
-        point
-        directn
-        method
-        nonnegative min completed period count
-    */
+    // Same rows as completedPoints, as text, for the optional CSV export
+    private final ArrayList<String[]> csvRows = new ArrayList<>();
+    private static final String[] CSV_HEADERS = {
+        "Point #", "Point Name", "Direction", "Method",
+        "CompletedPeriods", "EarliestStart", "LatestStart"
+    };
 
     public CICReport(Connection conn){
         this.conn = conn;
@@ -67,8 +77,7 @@ public class CICReport {
             generateReport();
             printReport();
         } catch (SQLException e){
-            e.printStackTrace();
-            throw new IllegalArgumentException("Failed generating report.");
+            System.out.println("Failed generating report: " + e.getMessage());
         }
     }
 
@@ -77,6 +86,7 @@ public class CICReport {
         SELECT DISTINCT pointno 
         FROM countperiod 
         WHERE status = 'Completed' 
+        ORDER BY pointno 
         """;
 
         try (PreparedStatement stmt = conn.prepareStatement(sql);
@@ -88,31 +98,46 @@ public class CICReport {
     }
 
     public void generateReport() throws SQLException {
+        // Reset state so run() can be called more than once
+        completedPoints.clear();
+        csvRows.clear();
+        distinctPoints.clear();
+        filterDistinctPoints.clear();
+        filterDirection.clear();
+        filterMethod.clear();
+        filterMinCount = -1;
+
         checkDistinctPoints();
         filterMenu();
 
 
         StringBuilder query =   new StringBuilder();
-        query.append("SELECT pointno, directn, method, ");
-        query.append("COUNT(periodno) AS CompletedPeriods, ");
-        query.append("MIN(startat) AS EarliestStart, ");
-        query.append("MAX(startat) AS LatestStart ");
-        query.append("FROM countperiod ");
-        query.append("WHERE status = 'Completed' ");
+        query.append("SELECT c.pointno, p.pointnam AS pointname, c.directn, c.method, ");
+        query.append("COUNT(c.periodno) AS CompletedPeriods, ");
+        query.append("MIN(c.startat) AS EarliestStart, ");
+        query.append("MAX(c.startat) AS LatestStart ");
+        // point name column is pointnam in the current schema
+        query.append("FROM countperiod c JOIN point p ON p.pointno = c.pointno ");
+        query.append("WHERE c.status = 'Completed' ");
+        // Interval start decides membership; end date is inclusive
+        query.append("AND c.startat >= ? AND c.startat < ? ");
 
         query.append(filterTemplate());
         
-        query.append("GROUP BY pointno, directn, method ");
+        query.append("GROUP BY c.pointno, p.pointnam, c.directn, c.method ");
 
         if (filterMinCount > 0) {
-            query.append(" HAVING CompletedPeriods >= ? ");
+            query.append(" HAVING COUNT(c.periodno) >= ? ");
         }
 
-        query.append("ORDER BY CompletedPeriods DESC, pointNo, directn, method; ");
+        query.append("ORDER BY CompletedPeriods DESC, c.pointno, c.directn, c.method");
 
         try (PreparedStatement stmt = conn.prepareStatement(query.toString())){
             
             int paramIndex = 1;
+            stmt.setTimestamp(paramIndex++, Timestamp.valueOf(fromDate.atStartOfDay()));
+            stmt.setTimestamp(paramIndex++, Timestamp.valueOf(toDate.plusDays(1).atStartOfDay()));
+
             if (!filterDistinctPoints.isEmpty()) {
                 for (String p : filterDistinctPoints) stmt.setString(paramIndex++, p);
             }
@@ -130,12 +155,23 @@ public class CICReport {
                 while (rs.next()){
                     completedPoints.add(new CompletedPoint(
                     rs.getString("pointno"),
+                    rs.getString("pointname"),
                     Direction.valueOf(rs.getString("directn")),
                     Method.valueOf(rs.getString("method")),
                     rs.getInt("CompletedPeriods"),
                     rs.getTimestamp("EarliestStart").toLocalDateTime(),
                     rs.getTimestamp("LatestStart").toLocalDateTime()
                     ));
+
+                    csvRows.add(new String[] {
+                        rs.getString("pointno"),
+                        rs.getString("pointname"),
+                        rs.getString("directn"),
+                        rs.getString("method"),
+                        String.valueOf(rs.getInt("CompletedPeriods")),
+                        rs.getString("EarliestStart"),
+                        rs.getString("LatestStart")
+                    });
                 }
             }
 
@@ -146,6 +182,7 @@ public class CICReport {
 
     /*
         Filters:
+        - date range
         - points
         - direction
         - method
@@ -153,38 +190,62 @@ public class CICReport {
     */
     public void filterMenu(){
 
+        // Date range
+        while (true) {
+            fromDate = askDate("Start date (yyyy-mm-dd): ");
+            toDate = askDate("End date (yyyy-mm-dd): ");
+
+            if (!fromDate.isAfter(toDate))
+                break;
+
+            System.err.println("Start date must not be after end date.");
+        }
+
         // Distinct Pts
         while (true){
-        System.out.println("Choose distinct points to analyze. [ Leave Blank for all pts ]");
-        int i = 1;
-        for (String distinctPoint : distinctPoints){
-            System.out.println("[ " + Integer.toString(i) + " ] " + distinctPoint);
-            i += 1;
-        }
-            try{
-                String input = s.nextLine();
-
-                if (input.isEmpty()){
-                    for (String distinctPoint : distinctPoints){
-                        filterDistinctPoints.add(distinctPoint);
-                    }
-                }
-
-                else {
-                    String[] distPoints = input.split(" ");
-                    for (String distinctPoint : distPoints){
-                        if (distinctPoints.contains(distinctPoint))
-                            filterDistinctPoints.add(distinctPoint);
-                        else
-                            throw new Exception("Invalid Input");
-                    }
-                }
-            } catch(Exception e){
-                filterDistinctPoints.clear();
+            System.out.println("Choose distinct points to analyze (numbers separated by spaces). [ Leave Blank for all pts ]");
+            int i = 1;
+            for (String distinctPoint : distinctPoints){
+                System.out.println("[ " + Integer.toString(i) + " ] " + distinctPoint);
+                i += 1;
             }
 
-            if (!filterDistinctPoints.isEmpty())
+            String input = s.nextLine().trim();
+
+            // Blank = no restriction
+            if (input.isEmpty()){
+                filterDistinctPoints.clear();
                 break;
+            }
+
+            boolean valid = true;
+            filterDistinctPoints.clear();
+            for (String token : input.split("\\s+")){
+                String chosen = null;
+                if (distinctPoints.contains(token)) {
+                    chosen = token;                       // exact reference always wins
+                } else {
+                    try {
+                        int idx = Integer.parseInt(token);
+                        if (idx >= 1 && idx <= distinctPoints.size())
+                            chosen = distinctPoints.get(idx - 1);
+                    } catch (NumberFormatException e) {
+                        // not a number, and not a known reference
+                    }
+                }
+
+                if (chosen == null){
+                    System.err.println("Invalid point: " + token);
+                    valid = false;
+                    break;
+                }
+                if (!filterDistinctPoints.contains(chosen))
+                    filterDistinctPoints.add(chosen);
+            }
+
+            if (valid)
+                break;
+            filterDistinctPoints.clear();
         }
 
         // Direction
@@ -194,26 +255,21 @@ public class CICReport {
             System.out.println("[ 2 ]: Southbound");   
             System.out.println("[ 3 ]: All");        
 
-            try {
-                String input = s.nextLine();
-            
-                if (input.equals("Northbound"))
-                    filterDirection.add(input);
-                else if (input.equals("Southbound"))
-                    filterDirection.add(input);
-                else if (input.equals("All")){
-                    filterDirection.add("Northbound");
-                    filterDirection.add("Southbound");
-                }
-                else
-                    throw new Exception("Invalid Input.");
+            String input = s.nextLine().trim();
+            filterDirection.clear();
 
-            } catch (Exception e){
-                filterDirection.clear();
+            if (input.equals("1") || input.equalsIgnoreCase("Northbound"))
+                filterDirection.add("Northbound");
+            else if (input.equals("2") || input.equalsIgnoreCase("Southbound"))
+                filterDirection.add("Southbound");
+            else if (input.equals("3") || input.equalsIgnoreCase("All"))
+                break; // All = no restriction, leave list empty
+            else {
+                System.err.println("Invalid Input.");
+                continue;
             }
 
-            if (!filterDirection.isEmpty())
-                break;
+            break;
         }
 
         // Method
@@ -223,54 +279,57 @@ public class CICReport {
             System.out.println("[ 2 ]: Device");
             System.out.println("[ 3 ]: All");
 
-            try {
-                String method = s.nextLine();
+            String input = s.nextLine().trim();
+            filterMethod.clear();
 
-                    if (method.equals("Manual"))
-                        filterMethod.add(method);
-                    else if (method.equals("Device"))
-                        filterMethod.add(method);
-                    else if (method.equals("All")){
-                        filterMethod.add("Manual");
-                        filterMethod.add("Device");
-                    }
-                    else
-                        throw new Exception("Invalid Input.");
-
-            } catch (Exception e){
-                filterMethod.clear();
+            if (input.equals("1") || input.equalsIgnoreCase("Manual"))
+                filterMethod.add("Manual");
+            else if (input.equals("2") || input.equalsIgnoreCase("Device"))
+                filterMethod.add("Device");
+            else if (input.equals("3") || input.equalsIgnoreCase("All"))
+                break; // All = no restriction, leave list empty
+            else {
+                System.err.println("Invalid Input.");
+                continue;
             }
 
-            if (!filterMethod.isEmpty())
-                break;
+            break;
         }
 
         // Min Count
         while (true) { 
-            System.out.println("Choose minimum count to analyze.");
-            boolean pass = true;
+            System.out.println("Choose minimum completed-period count. [ 0 = no minimum ]");
 
             try {
-                filterMinCount = s.nextInt();
-                if (filterMinCount < 0)
-                    throw new Exception("Only positive/0 min counts.");
-            } catch (Exception e){
-                filterMinCount = -1;
-                pass = false;
-                System.err.println("Invalid Input.");
+                filterMinCount = Integer.parseInt(s.nextLine().trim());
+                if (filterMinCount >= 0)
+                    break;
+            } catch (NumberFormatException e){
+                // fall through to message below
             }
-            
-            if (pass)
-                break;
+
+            filterMinCount = -1;
+            System.err.println("Invalid Input. Enter a whole number, 0 or greater.");
         }
 
+    }
+
+    private LocalDate askDate(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            try {
+                return LocalDate.parse(s.nextLine().trim());
+            } catch (DateTimeParseException e) {
+                System.err.println("Invalid date. Use yyyy-mm-dd.");
+            }
+        }
     }
 
     public String filterTemplate() {
         StringBuilder filter = new StringBuilder();
 
         if (!filterDistinctPoints.isEmpty()) {
-            filter.append(" AND pointno IN (");
+            filter.append(" AND c.pointno IN (");
             for (int i = 0; i < filterDistinctPoints.size(); i++) {
                 filter.append(i == filterDistinctPoints.size() - 1 ? "?" : "?,");
             }
@@ -278,7 +337,7 @@ public class CICReport {
         }
 
         if (!filterDirection.isEmpty()) {
-            filter.append(" AND directn IN (");
+            filter.append(" AND c.directn IN (");
             for (int i = 0; i < filterDirection.size(); i++) {
                 filter.append(i == filterDirection.size() - 1 ? "?" : "?,");
             }
@@ -286,7 +345,7 @@ public class CICReport {
         }
 
         if (!filterMethod.isEmpty()) {
-            filter.append(" AND method IN (");
+            filter.append(" AND c.method IN (");
             for (int i = 0; i < filterMethod.size(); i++) {
                 filter.append(i == filterMethod.size() - 1 ? "?" : "?,");
             }
@@ -297,18 +356,45 @@ public class CICReport {
     }
 
     public void printReport() {
-        System.out.println("Completed Interval Coverage:");
+        System.out.println("Completed Interval Coverage");
         System.out.println("Member: Mirai Dela Cruz");
+        System.out.println("Period: " + fromDate + " to " + toDate + " (inclusive)");
+        System.out.println("Date basis: interval start");
+        System.out.println("Filters:");
+        System.out.println("  Points: " + (filterDistinctPoints.isEmpty() ? "Any" : filterDistinctPoints));
+        System.out.println("  Direction: " + (filterDirection.isEmpty() ? "All" : filterDirection.get(0)));
+        System.out.println("  Method: " + (filterMethod.isEmpty() ? "All" : filterMethod.get(0)));
+        System.out.println("Minimum completed periods: " + filterMinCount);
+        System.out.println();
 
-        System.out.println("");
-        System.out.println("Point # | Direction | Method | CompletedPeriods | EarliestStart | LatestStart");
+        if (completedPoints.isEmpty()) {
+            System.out.println("No completed periods match the selected dates and filters.");
+            return;
+        }
 
-
-        for (CompletedPoint completedPoint : completedPoints){
+        System.out.println("Point # | Point Name | Direction | Method | CompletedPeriods | EarliestStart | LatestStart");
+        for (CompletedPoint completedPoint : completedPoints) {
             System.out.println(completedPoint);
         }
 
         System.out.println("Total rows found: " + completedPoints.size());
+        System.out.println("Note: earliest and latest starts do not prove every interval between them was recorded.");
+
+        ReportPrinter.offerExport(s, "Completed Interval Coverage", headerLines(), CSV_HEADERS, csvRows);
     }
 
+    // Same header as the screen, so an exported file is self-describing
+    private List<String> headerLines() {
+        List<String> h = new ArrayList<>();
+        h.add("Completed Interval Coverage");
+        h.add("Member: Mirai Dela Cruz");
+        h.add("Period: " + fromDate + " to " + toDate + " (inclusive)");
+        h.add("Date basis: interval start");
+        h.add("Points: " + (filterDistinctPoints.isEmpty() ? "Any" : filterDistinctPoints));
+        h.add("Direction: " + (filterDirection.isEmpty() ? "All" : filterDirection.get(0)));
+        h.add("Method: " + (filterMethod.isEmpty() ? "All" : filterMethod.get(0)));
+        h.add("Minimum completed periods: " + filterMinCount);
+        h.add("Note: earliest and latest starts do not prove every interval between them was recorded.");
+        return h;
+    }
 }

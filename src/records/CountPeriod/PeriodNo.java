@@ -4,14 +4,17 @@ public class PeriodNo {
     private static final String PREFIX = "CP";
     private static final int YEAR_WIDTH = 2;
     private static final int NUMBER_WIDTH = 7;
+    private static final int MAX_NUMBER = 9_999_999;
 
     private int year;
     private int number;
 
     // Period No from db
     public PeriodNo(String periodNo) {
-        validateFieldLength(periodNo, 11);
-
+        validateFieldLength(periodNo, PREFIX.length() + YEAR_WIDTH + NUMBER_WIDTH);
+        if (!periodNo.matches("CP\\d{9}")) {
+            throw new IllegalArgumentException("Period number must look like CP + 2-digit year + 7 digits");
+        }
         this.year = Integer.parseInt(periodNo.substring(2, 4));
         this.number = Integer.parseInt(periodNo.substring(4));
     }
@@ -21,10 +24,9 @@ public class PeriodNo {
         if (year < 0 || year > 99) {
             throw new IllegalArgumentException("Year must be between 0 and 99");
         }
-        if (number < 0 || number >= 100_000_000) {
-            throw new IllegalArgumentException("Number must be between 0 and 99999999");
+        if (number < 0 || number > MAX_NUMBER) {
+            throw new IllegalArgumentException("Number must be between 0 and " + MAX_NUMBER);
         }
-
         this.year = year;
         this.number = number;
     }
@@ -35,7 +37,7 @@ public class PeriodNo {
     }
 
     public void incrementPeriodNo() {
-        if (number == 99_999_999) {
+        if (number == MAX_NUMBER) {
             throw new IllegalStateException("Period number limit reached");
         }
         number++;
