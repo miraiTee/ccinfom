@@ -6,7 +6,10 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Scanner;
 import records.CountPeriod.CountPeriodRecords;
+import records.Device.DeviceRecords;
 import reports.CompletedPoint.CICReport;
+import reports.DeviceReport.DeviceReport;
+
 
 public class App {
     
@@ -63,6 +66,8 @@ public class App {
                     break;
                 case 2: 
                     // devices
+                    DeviceRecords deviceRecords = new DeviceRecords(conn, s);
+                    deviceRecords.run();
                     break;
                 case 3:
                     CountPeriodRecords countPeriodRecords = new CountPeriodRecords(conn);
@@ -92,6 +97,8 @@ public class App {
                     break;
                 case 2: 
                     // Device Counting Participation
+                    DeviceReport report = new DeviceReport(conn);
+                    report.run(s);
                     break;
                 case 3:
                     CICReport CICreport = new CICReport(conn);
