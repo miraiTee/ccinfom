@@ -5,6 +5,7 @@ package app;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Scanner;
 
 /***
  * Singleton class used to define a user's session in the app.
@@ -18,6 +19,9 @@ public class Session {
     private static Session instance;
     private Profile userProfile;
     private Connection connection;
+
+    private static boolean operator = false;
+    private static boolean supervisor = false;
 
     private Session(Profile profile, Connection conn) {
         this.userProfile = profile;
@@ -56,4 +60,24 @@ public class Session {
     public static boolean isAuthenticated() {
         return instance != null;
     }
+
+    public static void login(Scanner s) {
+        System.out.print("Role (1 = Operator, 2 = Supervisor): ");
+        if (!s.nextLine().trim().equals("2")) {
+            supervisor = false;
+            System.out.println("Continuing as Operator.");
+            return;
+        }
+
+        String pin = System.getenv("EDSA_SUPERVISOR_PIN");
+        System.out.print("Supervisor PIN: ");
+        String entered = s.nextLine().trim();
+
+        supervisor = pin != null && !pin.isEmpty() && pin.equals(entered);
+        System.out.println(supervisor
+                ? "Continuing as Supervisor."
+                : "Wrong PIN, or no PIN is configured. Continuing as Operator.");
+    }
+
+    public static boolean isSupervisor() { return supervisor; }
 }
