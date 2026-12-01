@@ -7,36 +7,19 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Scanner;
 
-/**
- * Handles the creation of vehicle-count records.
- */
 public class CreateVehCount {
-
-    /** Database connection. */
     private final Connection conn;
-
-    /** Scanner for user input. */
     private final Scanner scanner;
 
-    /** Permitted vehicle classifications. */
     private static final String[] VEHICLE_CLASSES = {
         "Car", "Motorcycle", "Bus", "Jeepney", "Truck", "Other"
     };
 
-    /**
-     * Constructs the vehicle-count creation handler.
-     *
-     * @param conn database connection
-     * @param scanner shared scanner
-     */
     public CreateVehCount(Connection conn, Scanner scanner) {
         this.conn = conn;
         this.scanner = scanner;
     }
 
-    /**
-     * Executes the vehicle-count creation process.
-     */
     public void run() {
         System.out.println("\n========== CREATE VEHICLE COUNT ==========");
 
@@ -68,11 +51,6 @@ public class CreateVehCount {
         saveRecord(periodNo, vehClass, vehicles, notes);
     }
 
-    /**
-     * Displays available Draft periods and their related details.
-     *
-     * @return selected period number, or null if no valid selection exists
-     */
     private String selectDraftPeriod() {
         String sql = """
                 SELECT
@@ -168,13 +146,6 @@ public class CreateVehCount {
         return null;
     }
 
-    /**
-     * Displays only vehicle classifications that have not yet been recorded
-     * for the selected period.
-     *
-     * @param periodNo selected counting period
-     * @return selected vehicle classification, or null if none is available
-     */
     private String selectVehicleClass(String periodNo) {
         ArrayList<String> existingClasses = new ArrayList<>();
         ArrayList<String> availableClasses = new ArrayList<>();
@@ -243,11 +214,6 @@ public class CreateVehCount {
         return null;
     }
 
-    /**
-     * Gets and validates the vehicle count.
-     *
-     * @return valid vehicle count, or null if invalid
-     */
     private Long getVehicleCount() {
         System.out.print("Enter number of vehicles: ");
         String input = scanner.nextLine().trim();
@@ -269,14 +235,6 @@ public class CreateVehCount {
         }
     }
 
-    /**
-     * Saves a new vehicle-count record for a Draft period.
-     *
-     * @param periodNo selected counting period
-     * @param vehClass selected vehicle classification
-     * @param vehicles vehicle count
-     * @param notes optional notes
-     */
     private void saveRecord(String periodNo, String vehClass,
             long vehicles, String notes) {
 
