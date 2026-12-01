@@ -203,11 +203,7 @@ public class DeviceReport {
                 System.out.println(
                         "\n========== DEVICE COUNTING PARTICIPATION REPORT =========="
                 );
-                System.out.println("Dates (inclusive): " + startDate + " to " + endDate);
-                System.out.println("Date basis: period start");
-                System.out.println("Equipment: " + (deviceNo.isEmpty() ? "All" : deviceNo));
-                System.out.println("Type: " + (deviceType.isEmpty() ? "All" : deviceType));
-                System.out.println("Minimum completed periods: " + minimumPeriods);
+                
 
                 for (String line : header) {
                     System.out.println(line);
