@@ -263,7 +263,7 @@ import java.util.Scanner;
                 if (deviceType.equals("Camera")) {
 
                     String cameraSQL =
-                            "INSERT INTO CAMERA (devno, resmp, nightmod) " +
+                            "INSERT INTO camera (devno, resmp, nightmod) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(cameraSQL)) {
@@ -278,7 +278,7 @@ import java.util.Scanner;
                 } else {
 
                     String radarSQL =
-                            "INSERT INTO RADAR (devno, freqghz, rangem) " +
+                            "INSERT INTO radar (devno, freqghz, rangem) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(radarSQL)) {
