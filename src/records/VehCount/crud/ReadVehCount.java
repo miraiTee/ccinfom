@@ -10,7 +10,6 @@ public class ReadVehCount {
     private final Connection conn;
     private final Scanner scanner;
 
-
     public ReadVehCount(Connection conn, Scanner scanner) {
         this.conn = conn;
         this.scanner = scanner;
@@ -20,10 +19,29 @@ public class ReadVehCount {
         System.out.println("\n========== ALL VEHICLE-COUNT RECORDS ==========");
 
         String sql = """
-                SELECT vc.periodno, vc.vehclass, vc.vehicles,
-                       vc.notes, vc.revno, cp.status
+                SELECT
+                    vc.periodno,
+                    vc.vehclass,
+                    vc.vehicles,
+                    vc.notes,
+                    vc.revno,
+                    cp.status,
+                    cp.pointno,
+                    p.pointnam,
+                    p.coverage,
+                    cp.directn,
+                    cp.startat,
+                    cp.endat,
+                    cp.method,
+                    cp.devno,
+                    d.serialno
                 FROM vehcount vc
-                JOIN countperiod cp ON cp.periodno = vc.periodno
+                JOIN countperiod cp
+                    ON cp.periodno = vc.periodno
+                JOIN point p
+                    ON cp.pointno = p.pointno
+                LEFT JOIN device d
+                    ON cp.devno = d.devno
                 ORDER BY vc.periodno, vc.vehclass
                 """;
 
@@ -57,10 +75,29 @@ public class ReadVehCount {
                 periodNo = scanner.nextLine().trim();
 
                 sql = """
-                        SELECT vc.periodno, vc.vehclass, vc.vehicles,
-                               vc.notes, vc.revno, cp.status
+                        SELECT
+                            vc.periodno,
+                            vc.vehclass,
+                            vc.vehicles,
+                            vc.notes,
+                            vc.revno,
+                            cp.status,
+                            cp.pointno,
+                            p.pointnam,
+                            p.coverage,
+                            cp.directn,
+                            cp.startat,
+                            cp.endat,
+                            cp.method,
+                            cp.devno,
+                            d.serialno
                         FROM vehcount vc
-                        JOIN countperiod cp ON cp.periodno = vc.periodno
+                        JOIN countperiod cp
+                            ON cp.periodno = vc.periodno
+                        JOIN point p
+                            ON cp.pointno = p.pointno
+                        LEFT JOIN device d
+                            ON cp.devno = d.devno
                         WHERE vc.periodno = ?
                         ORDER BY vc.vehclass
                         """;
@@ -74,10 +111,29 @@ public class ReadVehCount {
                 }
 
                 sql = """
-                        SELECT vc.periodno, vc.vehclass, vc.vehicles,
-                               vc.notes, vc.revno, cp.status
+                        SELECT
+                            vc.periodno,
+                            vc.vehclass,
+                            vc.vehicles,
+                            vc.notes,
+                            vc.revno,
+                            cp.status,
+                            cp.pointno,
+                            p.pointnam,
+                            p.coverage,
+                            cp.directn,
+                            cp.startat,
+                            cp.endat,
+                            cp.method,
+                            cp.devno,
+                            d.serialno
                         FROM vehcount vc
-                        JOIN countperiod cp ON cp.periodno = vc.periodno
+                        JOIN countperiod cp
+                            ON cp.periodno = vc.periodno
+                        JOIN point p
+                            ON cp.pointno = p.pointno
+                        LEFT JOIN device d
+                            ON cp.devno = d.devno
                         WHERE vc.vehclass = ?
                         ORDER BY vc.periodno
                         """;
@@ -94,11 +150,31 @@ public class ReadVehCount {
                 }
 
                 sql = """
-                        SELECT vc.periodno, vc.vehclass, vc.vehicles,
-                               vc.notes, vc.revno, cp.status
+                        SELECT
+                            vc.periodno,
+                            vc.vehclass,
+                            vc.vehicles,
+                            vc.notes,
+                            vc.revno,
+                            cp.status,
+                            cp.pointno,
+                            p.pointnam,
+                            p.coverage,
+                            cp.directn,
+                            cp.startat,
+                            cp.endat,
+                            cp.method,
+                            cp.devno,
+                            d.serialno
                         FROM vehcount vc
-                        JOIN countperiod cp ON cp.periodno = vc.periodno
-                        WHERE vc.periodno = ? AND vc.vehclass = ?
+                        JOIN countperiod cp
+                            ON cp.periodno = vc.periodno
+                        JOIN point p
+                            ON cp.pointno = p.pointno
+                        LEFT JOIN device d
+                            ON cp.devno = d.devno
+                        WHERE vc.periodno = ?
+                            AND vc.vehclass = ?
                         """;
                 break;
 
@@ -111,8 +187,10 @@ public class ReadVehCount {
 
             if (choice.equals("1")) {
                 ps.setString(1, periodNo);
+
             } else if (choice.equals("2")) {
                 ps.setString(1, vehClass);
+
             } else {
                 ps.setString(1, periodNo);
                 ps.setString(2, vehClass);
@@ -161,11 +239,6 @@ public class ReadVehCount {
     private void displayRecords(ResultSet rs) throws SQLException {
         boolean found = false;
 
-        System.out.printf("%-18s %-14s %-12s %-12s %-8s %-12s%n",
-                "Period No.", "Class", "Vehicles", "Revision", "Status", "Notes");
-
-        System.out.println("----------------------------------------------------------------------------");
-
         while (rs.next()) {
             found = true;
 
@@ -175,13 +248,55 @@ public class ReadVehCount {
                 notes = "-";
             }
 
-            System.out.printf("%-18s %-14s %-12d %-12d %-8s %-12s%n",
-                    rs.getString("periodno"),
-                    rs.getString("vehclass"),
-                    rs.getLong("vehicles"),
-                    rs.getLong("revno"),
-                    rs.getString("status"),
-                    notes);
+            System.out.println("\n----------------------------------------");
+            System.out.println("Period Number: "
+                    + rs.getString("periodno"));
+
+            System.out.println("Point Number: "
+                    + rs.getString("pointno"));
+
+            System.out.println("Point Name: "
+                    + rs.getString("pointnam"));
+
+            System.out.println("Coverage: "
+                    + rs.getString("coverage"));
+
+            System.out.println("Direction: "
+                    + rs.getString("directn"));
+
+            System.out.println("Start: "
+                    + rs.getTimestamp("startat"));
+
+            System.out.println("End: "
+                    + rs.getTimestamp("endat"));
+
+            System.out.println("Method: "
+                    + rs.getString("method"));
+
+            String deviceNo = rs.getString("devno");
+
+            if (deviceNo != null) {
+                System.out.println("Device: "
+                        + deviceNo + " - "
+                        + rs.getString("serialno"));
+            } else {
+                System.out.println("Device: None");
+            }
+
+            System.out.println("Status: "
+                    + rs.getString("status"));
+
+            System.out.println("\nVehicle Classification: "
+                    + rs.getString("vehclass"));
+
+            System.out.println("Vehicle Count: "
+                    + rs.getLong("vehicles"));
+
+            System.out.println("Revision Number: "
+                    + rs.getLong("revno"));
+
+            System.out.println("Notes: " + notes);
+            System.out.println("----------------------------------------");
         }
 
         if (!found) {
