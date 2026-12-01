@@ -23,59 +23,46 @@ public class UpdateVehCount {
         System.out.print("Enter period number: ");
         String periodNo = scanner.nextLine().trim();
 
-        System.out.print("Enter vehicle classification: ");
-        String vehClass = scanner.nextLine().trim();
+        if (periodNo.isEmpty()) {
+            System.out.println("Period number cannot be empty.");
+            return;
+        }
 
-        String selectSQL = """
-                SELECT
-                    vc.periodno,
-                    vc.vehclass,
-                    vc.vehicles,
-                    vc.notes,
-                    vc.revno,
-                    cp.status,
-                    cp.pointno,
-                    p.pointnam,
-                    p.coverage,
-                    cp.directn,
-                    cp.startat,
-                    cp.endat,
-                    cp.method,
-                    cp.devno,
-                    d.serialno
+        String vehClass = selectVehicleClass();
+
+        if (vehClass == null) {
+            return;
+        }
+
+        long currentVehicles;
+        long currentRevNo;
+        String currentNotes;
+
+        String checkSql = """
+                SELECT vc.vehicles, vc.notes, vc.revno, cp.status
                 FROM vehcount vc
-                JOIN countperiod cp
-                    ON cp.periodno = vc.periodno
-                JOIN point p
-                    ON cp.pointno = p.pointno
-                LEFT JOIN device d
-                    ON cp.devno = d.devno
-                WHERE vc.periodno = ?
-                    AND vc.vehclass = ?
+                JOIN countperiod cp ON cp.periodno = vc.periodno
+                WHERE vc.periodno = ? AND vc.vehclass = ?
                 """;
 
-        long oldVehicles;
-        String oldNotes;
-        long oldRevNo;
-        String status;
-
-        try (PreparedStatement ps = conn.prepareStatement(selectSQL)) {
+        try (PreparedStatement ps = conn.prepareStatement(checkSql)) {
             ps.setString(1, periodNo);
             ps.setString(2, vehClass);
 
             try (ResultSet rs = ps.executeQuery()) {
-
                 if (!rs.next()) {
                     System.out.println("Vehicle-count record not found.");
                     return;
                 }
 
-                oldVehicles = rs.getLong("vehicles");
-                oldNotes = rs.getString("notes");
-                oldRevNo = rs.getLong("revno");
-                status = rs.getString("status");
+                if (!rs.getString("status").equals("Draft")) {
+                    System.out.println("Cannot update records in a Completed period.");
+                    return;
+                }
 
-                displayRecord(rs);
+                currentVehicles = rs.getLong("vehicles");
+                currentNotes = rs.getString("notes");
+                currentRevNo = rs.getLong("revno");
             }
 
         } catch (SQLException e) {
@@ -84,120 +71,76 @@ public class UpdateVehCount {
             return;
         }
 
-        if (!"Draft".equals(status)) {
-            System.out.println(
-                    "This record cannot be updated because its period "
-                    + "is not in Draft status.");
+        System.out.println("\nCurrent vehicle count: " + currentVehicles);
+        System.out.print("Enter new vehicle count: ");
+
+        String input = scanner.nextLine().trim();
+        long newVehicles;
+
+        try {
+            newVehicles = Long.parseLong(input);
+
+            if (newVehicles < 0 || newVehicles > 4294967295L) {
+                System.out.println("Count must be between 0 and 4294967295.");
+                return;
+            }
+
+        } catch (NumberFormatException e) {
+            System.out.println("Invalid vehicle count.");
             return;
         }
 
-        System.out.println("\nEnter new values.");
-        System.out.println("Press ENTER to keep the current value.");
-
-        System.out.println("Current vehicle count: " + oldVehicles);
-        System.out.print("New vehicle count: ");
-
-        String vehicleInput = scanner.nextLine().trim();
-        long newVehicles = oldVehicles;
-
-        if (!vehicleInput.isEmpty()) {
-            try {
-                newVehicles = Long.parseLong(vehicleInput);
-
-                if (newVehicles < 0 || newVehicles > 4294967295L) {
-                    System.out.println(
-                            "Count must be between 0 and 4294967295.");
-                    return;
-                }
-
-            } catch (NumberFormatException e) {
-                System.out.println("Invalid vehicle count.");
-                return;
-            }
-        }
-
         System.out.println("Current notes: "
-                + (oldNotes == null ? "-" : oldNotes));
+                + (currentNotes == null ? "-" : currentNotes));
+        System.out.print("Enter new notes (leave blank to clear): ");
 
-        System.out.print("New notes (ENTER to keep, CLEAR to remove): ");
-        String notesInput = scanner.nextLine().trim();
+        String newNotes = scanner.nextLine().trim();
 
-        String newNotes = oldNotes;
-
-        if (notesInput.equalsIgnoreCase("CLEAR")) {
-            newNotes = null;
-        } else if (!notesInput.isEmpty()) {
-            newNotes = notesInput;
+        if (newNotes.length() > 255) {
+            System.out.println("Notes cannot exceed 255 characters.");
+            return;
         }
 
-        updateRecord(
-                periodNo,
-                vehClass,
-                newVehicles,
-                newNotes,
-                oldRevNo
-        );
+        if (newNotes.isEmpty()) {
+            newNotes = null;
+        }
+
+        updateRecord(periodNo, vehClass, newVehicles,
+                newNotes, currentRevNo);
     }
 
-    private void displayRecord(ResultSet rs) throws SQLException {
-        System.out.println("\n========== RECORD DETAILS ==========");
+    private String selectVehicleClass() {
+        String[] classes = {
+            "Car", "Motorcycle", "Bus", "Jeepney", "Truck", "Other"
+        };
 
-        System.out.println("Period Number: "
-                + rs.getString("periodno"));
+        System.out.println("\nVehicle Classifications:");
 
-        System.out.println("Point Number: "
-                + rs.getString("pointno"));
-
-        System.out.println("Point Name: "
-                + rs.getString("pointnam"));
-
-        System.out.println("Coverage: "
-                + rs.getString("coverage"));
-
-        System.out.println("Direction: "
-                + rs.getString("directn"));
-
-        System.out.println("Start: "
-                + rs.getTimestamp("startat"));
-
-        System.out.println("End: "
-                + rs.getTimestamp("endat"));
-
-        System.out.println("Method: "
-                + rs.getString("method"));
-
-        String deviceNo = rs.getString("devno");
-
-        if (deviceNo != null) {
-            System.out.println("Device: "
-                    + deviceNo + " - "
-                    + rs.getString("serialno"));
-        } else {
-            System.out.println("Device: None");
+        for (int i = 0; i < classes.length; i++) {
+            System.out.println("[" + (i + 1) + "] " + classes[i]);
         }
 
-        System.out.println("Status: "
-                + rs.getString("status"));
+        System.out.print("Select classification: ");
+        String input = scanner.nextLine().trim();
 
-        System.out.println("Vehicle Classification: "
-                + rs.getString("vehclass"));
+        try {
+            int choice = Integer.parseInt(input);
 
-        System.out.println("Vehicle Count: "
-                + rs.getLong("vehicles"));
+            if (choice >= 1 && choice <= classes.length) {
+                return classes[choice - 1];
+            }
 
-        System.out.println("Revision Number: "
-                + rs.getLong("revno"));
+        } catch (NumberFormatException e) {
+            System.out.println("Invalid input.");
+            return null;
+        }
 
-        String notes = rs.getString("notes");
-
-        System.out.println("Notes: "
-                + (notes == null || notes.isEmpty() ? "-" : notes));
-
-        System.out.println("====================================");
+        System.out.println("Invalid classification.");
+        return null;
     }
 
     private void updateRecord(String periodNo, String vehClass,
-            long vehicles, String notes, long oldRevNo) {
+        long vehicles, String notes, long oldRevNo) {
 
         String sql = """
                 UPDATE vehcount
@@ -205,33 +148,34 @@ public class UpdateVehCount {
                     notes = ?,
                     revno = revno + 1
                 WHERE periodno = ?
-                    AND vehclass = ?
-                    AND revno = ?
-                    AND EXISTS (
-                        SELECT 1
-                        FROM countperiod
-                        WHERE countperiod.periodno = vehcount.periodno
-                            AND countperiod.status = 'Draft'
-                    )
+                AND vehclass = ?
+                AND revno = ?
                 """;
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, vehicles);
-            ps.setString(2, notes);
-            ps.setString(3, periodNo);
-            ps.setString(4, vehClass);
-            ps.setLong(5, oldRevNo);
+        try {
+            PeriodLock.inTransaction(conn, () -> {
+                // Lock parent before modifying the child record.
+                PeriodLock.requireDraft(conn, periodNo);
 
-            int rowsAffected = ps.executeUpdate();
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setLong(1, vehicles);
+                    ps.setString(2, notes);
+                    ps.setString(3, periodNo);
+                    ps.setString(4, vehClass);
+                    ps.setLong(5, oldRevNo);
 
-            if (rowsAffected > 0) {
-                System.out.println(
-                        "Vehicle-count record updated successfully.");
-            } else {
-                System.out.println(
-                        "Record was not updated. It may have been modified "
-                        + "by another user or its period is no longer Draft.");
-            }
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException(
+                                "Update failed. The record may have changed."
+                        );
+                    }
+                }
+            });
+
+            System.out.println("Vehicle-count record updated successfully.");
+
+        } catch (Rejected e) {
+            System.out.println(e.getMessage());
 
         } catch (SQLException e) {
             System.out.println("Error updating vehicle-count record: "

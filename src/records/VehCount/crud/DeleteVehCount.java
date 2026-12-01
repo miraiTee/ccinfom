@@ -154,12 +154,17 @@ public class DeleteVehCount {
         System.out.println("====================================");
     }
 
+<<<<<<< HEAD
     private void deleteRecord(String periodNo, String vehClass,
             long oldRevNo) {
+=======
+    private void deleteRecord(String periodNo, String vehClass, long revNo) {
+>>>>>>> ce62537 (integrated w/ lock)
 
         String sql = """
                 DELETE FROM vehcount
                 WHERE periodno = ?
+<<<<<<< HEAD
                     AND vehclass = ?
                     AND revno = ?
                     AND EXISTS (
@@ -174,9 +179,23 @@ public class DeleteVehCount {
             ps.setString(1, periodNo);
             ps.setString(2, vehClass);
             ps.setLong(3, oldRevNo);
+=======
+                AND vehclass = ?
+                AND revno = ?
+                """;
 
-            int rowsAffected = ps.executeUpdate();
+        try {
+            PeriodLock.inTransaction(conn, () -> {
+                // Lock parent before deleting the child record.
+                PeriodLock.requireDraft(conn, periodNo);
+>>>>>>> ce62537 (integrated w/ lock)
 
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, periodNo);
+                    ps.setString(2, vehClass);
+                    ps.setLong(3, revNo);
+
+<<<<<<< HEAD
             if (rowsAffected > 0) {
                 System.out.println(
                         "Vehicle-count record deleted successfully.");
@@ -185,6 +204,20 @@ public class DeleteVehCount {
                         "Record was not deleted. It may have been modified "
                         + "by another user or its period is no longer Draft.");
             }
+=======
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException(
+                                "Deletion failed. The record may have changed."
+                        );
+                    }
+                }
+            });
+
+            System.out.println("Vehicle-count record deleted successfully.");
+
+        } catch (Rejected e) {
+            System.out.println(e.getMessage());
+>>>>>>> ce62537 (integrated w/ lock)
 
         } catch (SQLException e) {
             System.out.println("Error deleting vehicle-count record: "

@@ -247,23 +247,29 @@ public class CreateVehCount {
                 FROM countperiod
                 WHERE periodno = ? AND status = 'Draft'
                 """;
+        try {
+            PeriodLock.inTransaction(conn, () -> {
+                // Lock and verify the parent period first.
+                PeriodLock.requireDraft(conn, periodNo);
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, periodNo);
-            ps.setString(2, vehClass);
-            ps.setLong(3, vehicles);
-            ps.setString(4, notes);
-            ps.setString(5, periodNo);
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, periodNo);
+                    ps.setString(2, vehClass);
+                    ps.setLong(3, vehicles);
+                    ps.setString(4, notes);
 
-            int rowsAffected = ps.executeUpdate();
+                    if (ps.executeUpdate() != 1) {
+                        throw new SQLException(
+                                "Vehicle-count record was not created."
+                        );
+                    }
+                }
+            });
 
-            if (rowsAffected > 0) {
-                System.out.println(
-                        "Vehicle-count record created successfully.");
-            } else {
-                System.out.println("Record was not created. "
-                        + "The period may no longer be in Draft status.");
-            }
+            System.out.println("Vehicle-count record created successfully.");
+
+        } catch (Rejected e) {
+            System.out.println(e.getMessage());
 
         } catch (SQLException e) {
             if (e.getErrorCode() == 1062) {
