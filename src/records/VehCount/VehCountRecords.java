@@ -1,4 +1,3 @@
-
 package records.VehCount;
 
 import java.sql.Connection;
@@ -9,9 +8,9 @@ import records.VehClassGuide.crud.ReadVehClassGuide;
 import records.VehClassGuide.crud.UpdateVehClassGuide;
 
 /**
- * Manages the CRUD operations for the vehicle classification guide.
- * Provides a menu for creating, viewing, searching, updating,
- * and deleting vehicle classifications.
+ * Manages CRUD operations for vehicle-count records.
+ * Provides a menu for creating, viewing, searching,
+ * updating, and deleting vehicle counts.
  */
 public class VehCountRecords {
 
@@ -19,7 +18,7 @@ public class VehCountRecords {
     private final Scanner scanner;
 
     /**
-     * Initializes the vehicle classification records manager.
+     * Initializes the vehicle-count records manager.
      *
      * @param conn database connection
      * @param scanner shared scanner for user input
@@ -30,7 +29,7 @@ public class VehCountRecords {
     }
 
     /**
-     * Displays the vehicle classification management menu
+     * Displays the vehicle-count management menu
      * and executes the selected operation.
      */
     public void run() {
@@ -39,12 +38,12 @@ public class VehCountRecords {
 
         while (running) {
 
-            System.out.println("\n========== VEHICLE CLASSIFICATION GUIDE ==========");
-            System.out.println("[1] Create Vehicle Classification");
-            System.out.println("[2] View All Classifications");
-            System.out.println("[3] Search Classification");
-            System.out.println("[4] Update Classification");
-            System.out.println("[5] Delete Classification");
+            System.out.println("\n========== VEHICLE COUNT MANAGEMENT ==========");
+            System.out.println("[1] Create Vehicle Count");
+            System.out.println("[2] View All Vehicle Counts");
+            System.out.println("[3] Search Vehicle Counts");
+            System.out.println("[4] Update Vehicle Count");
+            System.out.println("[5] Delete Vehicle Count");
             System.out.println("[6] Return to Records Menu");
             System.out.print("Enter choice: ");
 
@@ -62,37 +61,32 @@ public class VehCountRecords {
             switch (choice) {
 
                 case 1:
-                    // Create Vehicle Classification
-                    CreateVehClassGuide create =
-                            new CreateVehClassGuide(conn, scanner);
+                    CreateVehCount create =
+                            new CreateVehCount(conn, scanner);
                     create.run();
                     break;
 
                 case 2:
-                    // View All Classifications
-                    ReadVehClassGuide readAll =
-                            new ReadVehClassGuide(conn, scanner);
-                    readAll.viewAllClassifications();
+                    ReadVehCount readAll =
+                            new ReadVehCount(conn, scanner);
+                    readAll.viewAllRecords();
                     break;
 
                 case 3:
-                    // Search Classification
-                    ReadVehClassGuide search =
-                            new ReadVehClassGuide(conn, scanner);
-                    search.searchClassification();
+                    ReadVehCount search =
+                            new ReadVehCount(conn, scanner);
+                    search.searchRecords();
                     break;
 
                 case 4:
-                    // Update Classification
-                    UpdateVehClassGuide update =
-                            new UpdateVehClassGuide(conn, scanner);
+                    UpdateVehCount update =
+                            new UpdateVehCount(conn, scanner);
                     update.run();
                     break;
 
                 case 5:
-                    // Delete Classification
-                    DeleteVehClassGuide delete =
-                            new DeleteVehClassGuide(conn, scanner);
+                    DeleteVehCount delete =
+                            new DeleteVehCount(conn, scanner);
                     delete.run();
                     break;
 
