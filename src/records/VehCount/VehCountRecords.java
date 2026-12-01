@@ -3,11 +3,10 @@ package records.VehCount;
 
 import java.sql.Connection;
 import java.util.Scanner;
-
-import records.VehCount.crud.CreateVehClassGuide;
-import records.VehCount.crud.ReadVehClassGuide;
-import records.VehCount.crud.UpdateVehClassGuide;
-import records.VehCount.crud.DeleteVehClassGuide;
+import records.VehClassGuide.crud.CreateVehClassGuide;
+import records.VehClassGuide.crud.DeleteVehClassGuide;
+import records.VehClassGuide.crud.ReadVehClassGuide;
+import records.VehClassGuide.crud.UpdateVehClassGuide;
 
 /**
  * Manages the CRUD operations for the vehicle classification guide.

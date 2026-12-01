@@ -147,19 +147,19 @@ public class DeviceReport {
                         "COUNT(DISTINCT cp.pointno) AS pointcount, " +
                         "COALESCE(SUM(vc.vehicles), 0) AS totalvolume " +
 
-                        "FROM DEVICE d " +
+                        "FROM device d " +
 
-                        "JOIN MANUFACTURER m " +
+                        "JOIN manufacturer m " +
                         "ON d.mfrcode = m.mfrcode " +
 
-                        "LEFT JOIN COUNTPERIOD cp " +
+                        "LEFT JOIN countperiod cp " +
                         "ON d.devno = cp.devno " +
                         "AND cp.status = 'Completed' " +
                         "AND cp.method = 'Device' " +
                         "AND cp.startat >= ? " +
                         "AND cp.startat < DATE_ADD(?, INTERVAL 1 DAY) " +
 
-                        "LEFT JOIN VEHCOUNT vc " +
+                        "LEFT JOIN vehcount vc " +
                         "ON cp.periodno = vc.periodno " +
 
                         "WHERE (? = '' OR d.devno = ?) " +

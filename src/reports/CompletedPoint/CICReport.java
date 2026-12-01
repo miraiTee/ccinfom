@@ -356,7 +356,7 @@ public class CICReport {
     public void printReport() {
         System.out.println("Completed Interval Coverage");
         System.out.println("Member: Mirai Dela Cruz");
-        System.out.println("Period: " + fromDate + " to " + toDate + " (inclusive)");
+        System.out.println("Date range: " + fromDate + " to " + toDate + " (inclusive)");
         System.out.println("Date basis: interval start");
         System.out.println("Filters:");
         System.out.println("  Points: " + (filterDistinctPoints.isEmpty() ? "Any" : filterDistinctPoints));
@@ -376,7 +376,6 @@ public class CICReport {
         }
 
         System.out.println("Total rows found: " + completedPoints.size());
-        System.out.println("Note: earliest and latest starts do not prove every interval between them was recorded.");
 
         ReportPrinter.offerExport(s, "Completed Interval Coverage", headerLines(), CSV_HEADERS, csvRows);
     }
@@ -392,7 +391,6 @@ public class CICReport {
         h.add("Direction: " + (filterDirection.isEmpty() ? "All" : filterDirection.get(0)));
         h.add("Method: " + (filterMethod.isEmpty() ? "All" : filterMethod.get(0)));
         h.add("Minimum completed periods: " + filterMinCount);
-        h.add("Note: earliest and latest starts do not prove every interval between them was recorded.");
         return h;
     }
 }

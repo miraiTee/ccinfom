@@ -1,5 +1,7 @@
 package records.VehCount;
 
+import records.CountPeriod.PeriodNo;
+
 /**
  * VehCount
  */
@@ -22,8 +24,8 @@ public class VehCount {
     public VehCount(String periodNo, String vehClass,
                     int vehicles, String notes, int revNo) {
 
-        this.periodNo = periodNo;
-        this.vehClass = vehClass;
+        this.periodNo = new PeriodNo(periodNo);
+        this.vehClass = VehClass.valueOf(vehClass);
         this.vehicles = vehicles;
         this.notes = notes;
         this.revNo = revNo;
@@ -35,7 +37,7 @@ public class VehCount {
      * @return the period reference
      */
     public String getPeriodNo() {
-        return periodNo;
+        return periodNo.toString();
     }
 
     /**
@@ -44,7 +46,7 @@ public class VehCount {
      * @return the vehicle classification
      */
     public String getVehClass() {
-        return vehClass;
+        return vehClass.name();
     }
 
     /**

@@ -20,7 +20,7 @@ import reports.ReportPrinter;
  */
 public class PointCountsReport {
     private static final String TITLE = "Completed Traffic Counts by Monitoring Point";
-    private static final String MEMBER = "Member 1";
+    private static final String MEMBER = "";
     // Accepts 2026-12-1 as well as 2026-12-01
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-M-d")
             .withResolverStyle(ResolverStyle.STRICT);
@@ -211,10 +211,6 @@ public class PointCountsReport {
         } else {
             System.out.println("Rows: " + rows.size());
         }
-        System.out.println("Note: 0 periods means no Completed period was recorded in the range; it does not prove "
-                + "zero traffic. A Completed period whose six classes are all 0 counts as 1 period and 0 vehicles.");
-        System.out.println("Note: totals are vehicle boundary crossings recorded at each point, not distinct corridor "
-                + "vehicles, and do not measure speed or congestion.");
 
         if (!rows.isEmpty()) {
             header.add("Totals are boundary crossings, not distinct corridor vehicles; they do not measure speed or congestion.");
