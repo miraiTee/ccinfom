@@ -21,14 +21,12 @@ import java.util.Scanner;
 
         public void viewAllDevices(){
 
-            String sql = getDeviceQuery() + "ORDER BY d.devno ASC";
-
-            displayDevices(sql, null);
+            displayDevices(getDeviceQuery(), null);
         }
 
 
         public void searchDevice(){
-            
+
             boolean searching = true;
 
             while (searching){
@@ -89,7 +87,8 @@ import java.util.Scanner;
         }
 
 
-        
+
+
         private void searchByDeviceNo(){
 
             System.out.print("Enter Equipment Reference: ");
@@ -105,7 +104,6 @@ import java.util.Scanner;
             displayDevices(sql, deviceNo);
         }
 
-        
 
         private void searchBySerial(){
 
@@ -117,13 +115,13 @@ import java.util.Scanner;
                 return;
             }
 
-            String sql = getDeviceQuery() + "WHERE d.serialno = ?";
+            String sql = getDeviceQuery() + "WHERE d.serialno LIKE ?";
 
             displayDevices(sql, "%" + serial + "%");
         }
-            
 
-            private void searchByManufacturer(){
+
+        private void searchByManufacturer(){
 
             displayManufacturers();
 
@@ -143,9 +141,8 @@ import java.util.Scanner;
             String sql = getDeviceQuery() + "WHERE d.mfrcode = ?";
             displayDevices(sql, mfrCode);
         }
-            
 
-        
+
         private void searchByType(){
 
             System.out.println("Available Device Types: ");
@@ -153,46 +150,45 @@ import java.util.Scanner;
             System.out.println("[2] Radar");
             System.out.println("Select Device Type: ");
 
-            String input = scanner.nextLine().trim();
-
             String type;
 
-            if(input.equals("1")){
-                type = "Camera";
-            }
-            else if(input.equals("2")){
-                type = "Radar";
-            }
-            else {
-                System.out.println("Invalid Device Type");
-                return;
+            while (true) {
+                String input = scanner.nextLine().trim();
+
+                if (input.equals("1")) {
+                    type = "Camera";
+                    break;
+                } else if (input.equals("2")) {
+                    type = "Radar";
+                    break;
+                }
+                System.out.println("Invalid Device Type. Enter 1 or 2.");
             }
 
             String sql = getDeviceQuery() + "WHERE d.devtype = ?";
             displayDevices(sql, type);
         }
 
-
         private void searchByStatus(){
 
-            System.out.println("Available Device Types: ");
+            System.out.println("Available Statuses: ");
             System.out.println("[1] Active");
             System.out.println("[2] Inactive");
             System.out.println("Select Status: ");
 
-            String input = scanner.nextLine().trim();
-
             int status;
 
-            if(input.equals("1")){
-                status = 1;
-            }
-            else if(input.equals("2")){
-                status = 0;
-            }
-            else {
-                System.out.println("Invalid Status");
-                return;
+            while (true) {
+                String input = scanner.nextLine().trim();
+
+                if (input.equals("1")) {
+                    status = 1;
+                    break;
+                } else if (input.equals("2")) {
+                    status = 0;
+                    break;
+                }
+                System.out.println("Invalid Status. Enter 1 or 2.");
             }
 
             String sql = getDeviceQuery() + "WHERE d.active = ?";
@@ -200,9 +196,10 @@ import java.util.Scanner;
         }
 
 
+
         private String getDeviceQuery(){
 
-            return      "SELECT d.devno, d.serialno, m.mfrname, " +
+            return      "SELECT d.devno, d.serialno, d.mfrcode, m.mfrname, " +
                         "d.devtype, d.active, " +
                         "c.resmp, c.nightmod, " +
                         "r.freqghz, r.rangem " +
@@ -217,7 +214,7 @@ import java.util.Scanner;
         }
 
 
-        
+
         private void displayManufacturers() {
 
             String sql = "SELECT mfrcode, mfrname FROM manufacturer";
@@ -261,14 +258,59 @@ import java.util.Scanner;
 
 
 
-        private void displayDevices(String sql, String value) {
+        private void displayDevices(String sql, Object value) {
+
+            sql += " ORDER BY m.mfrname, d.serialno, d.devno";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-                stmt.setString(1, value);
+                if (value != null) {
+                    stmt.setObject(1, value);
+                }
 
                 try (ResultSet rs = stmt.executeQuery()) {
-                    displayResults(rs);
+                    if (!displayResults(rs)) {
+                        return;
+                    }
+                }
+
+                System.out.print("Enter Equipment Reference to view periods (blank to skip): ");
+                String deviceNo = scanner.nextLine().trim();
+
+                if (deviceNo.isEmpty()) {
+                    return;
+                }
+
+                String periodSql =
+                        "SELECT cp.periodno, cp.pointno, cp.directn, " +
+                                "cp.startat, cp.endat, cp.status " +
+                                "FROM device d LEFT JOIN countperiod cp ON d.devno = cp.devno " +
+                                "WHERE d.devno = ? ORDER BY cp.startat DESC";
+
+                try (PreparedStatement periodStmt = conn.prepareStatement(periodSql)) {
+                    periodStmt.setString(1, deviceNo);
+
+                    try (ResultSet rs = periodStmt.executeQuery()) {
+                        boolean found = false;
+
+                        while (rs.next()) {
+                            found = true;
+                            if (rs.getString("periodno") == null) {
+                                System.out.println("No count periods.");
+                            } else {
+                                System.out.println(rs.getString("periodno") + " | " +
+                                        rs.getString("pointno") + " | " +
+                                        rs.getString("directn") + " | " +
+                                        rs.getString("startat") + " to " +
+                                        rs.getString("endat") + " | " +
+                                        rs.getString("status"));
+                            }
+                        }
+
+                        if (!found) {
+                            System.out.println("Device not found.");
+                        }
+                    }
                 }
 
             } catch (SQLException e) {
@@ -279,25 +321,7 @@ import java.util.Scanner;
 
 
 
-        private void displayDevices(String sql, int value) {
-
-            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-                stmt.setInt(1, value);
-
-                try (ResultSet rs = stmt.executeQuery()) {
-                    displayResults(rs);
-                }
-
-            } catch (SQLException e) {
-                System.out.println("Error retrieving device records: " + e.getMessage());
-            }
-        }
-
-
-
-
-        private void displayResults(ResultSet rs) throws SQLException {
+        private boolean displayResults(ResultSet rs) throws SQLException {
 
             System.out.println("\n============ DEVICE RECORDS ============");
 
@@ -312,6 +336,7 @@ import java.util.Scanner;
                 System.out.println("------------------------------------");
                 System.out.println("Equipment Reference: " + rs.getString("devno"));
                 System.out.println("Serial Number: " + rs.getString("serialno"));
+                System.out.println("Manufacturer Code: " + rs.getString("mfrcode"));
                 System.out.println("Manufacturer: " + rs.getString("mfrname"));
                 System.out.println("Device Type: " + type);
 
@@ -337,6 +362,7 @@ import java.util.Scanner;
                     System.out.println("Detection Range: " +
                             rs.getDouble("rangem") + " meters");
                 }
+
             }
 
             if (!found) {
@@ -344,10 +370,6 @@ import java.util.Scanner;
             }
 
             System.out.println("------------------------------------");
+            return found;
         }
-
-
-
-
-
     }
