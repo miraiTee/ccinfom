@@ -83,7 +83,7 @@ import java.util.Scanner;
                     conn.setAutoCommit(false);
 
                     try {
-                        for (String table : new String[]{"CAMERA", "RADAR"}) {
+                        for (String table : new String[]{"camera", "radar"}) {
                             try (PreparedStatement del = conn.prepareStatement(
                                     "DELETE FROM " + table + " WHERE devno = ?")) {
                                 del.setString(1, deviceNo);
