@@ -6,6 +6,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Scanner;
+import records.CountPeriod.PeriodLock;
+import records.CountPeriod.PeriodLock.Rejected;
 
 public class CreateVehCount {
     private final Connection conn;
