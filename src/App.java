@@ -7,8 +7,10 @@ import java.sql.SQLException;
 import java.util.Scanner;
 import records.CountPeriod.CountPeriodRecords;
 import records.Device.DeviceRecords;
+import records.Point.PointRecords;
 import reports.CompletedPoint.CICReport;
 import reports.DeviceReport.DeviceReport;
+import reports.PointCounts.PointCountsReport;
 
 
 public class App {
@@ -62,7 +64,7 @@ public class App {
         try {
             switch (choice) {
                 case 1: 
-                    // points
+                    new PointRecords(conn, s).run();
                     break;
                 case 2: 
                     // devices
@@ -93,7 +95,8 @@ public class App {
         try {
             switch (choice) {
                 case 1: 
-                    // Completed Traffic Counts by Monitoring Point
+                    PointCountsReport pointReport = new PointCountsReport(conn);
+                    pointReport.run(s);
                     break;
                 case 2: 
                     // Device Counting Participation
