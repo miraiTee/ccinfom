@@ -157,7 +157,7 @@ public class DeviceReport {
                         "AND cp.status = 'Completed' " +
                         "AND cp.method = 'Device' " +
                         "AND cp.startat >= ? " +
-                        "AND cp.startat < DATE_ADD(?, INTERVAL 1 DAY) " +
+                        "AND cp.startat < ?) " +
 
                         "LEFT JOIN vehcount vc " +
                         "ON cp.periodno = vc.periodno " +
@@ -181,7 +181,7 @@ public class DeviceReport {
 
             // Date range
             stmt.setString(1, startDate);
-            stmt.setString(2, endDate);
+            stmt.setString(2, LocalDate.parse(endDate).plusDays(1).toString());
 
             // Optional equipment reference filter
             stmt.setString(3, deviceNo);
@@ -203,6 +203,11 @@ public class DeviceReport {
                 System.out.println(
                         "\n========== DEVICE COUNTING PARTICIPATION REPORT =========="
                 );
+                System.out.println("Dates (inclusive): " + startDate + " to " + endDate);
+                System.out.println("Date basis: period start");
+                System.out.println("Equipment: " + (deviceNo.isEmpty() ? "All" : deviceNo));
+                System.out.println("Type: " + (deviceType.isEmpty() ? "All" : deviceType));
+                System.out.println("Minimum completed periods: " + minimumPeriods);
 
                 for (String line : header) {
                     System.out.println(line);
@@ -226,8 +231,10 @@ public class DeviceReport {
                         "---------------------------------------------------------------------------------------------------------------"
                 );
 
+                boolean found = false;
                 while (rs.next()) {
 
+                    found = true;
                     System.out.printf(
                             "%-8s %-8s %-25s %-15s %-8s %-8s %-10d %-10d %-15d%n",
 
@@ -241,6 +248,8 @@ public class DeviceReport {
                             rs.getLong("pointcount"),
                             rs.getLong("totalvolume")
                     );
+
+                    if (!found) System.out.println("No devices match the report filters.");
 
                     csvRows.add(new String[] {
                             rs.getString("devno"),
