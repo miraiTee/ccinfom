@@ -20,74 +20,115 @@ import java.util.Scanner;
 
         public void run() {
 
-            System.out.println("\n============ Deactivate Device ============");
+            System.out.println("\n========== Delete/Deactivate Device ==========");
             System.out.print("Enter Equipment Reference: ");
-
             String deviceNo = scanner.nextLine().trim();
 
-            if (deviceNo.isEmpty()) {
-                System.out.println("Equipment Reference cannot be empty.");
-                return;
-            }
-
-            String sql =
-                    "SELECT devno, serialno, devtype, active " +
-                            "FROM DEVICE WHERE devno = ?";
+            String sql = "SELECT serialno, devtype, active, revno " +
+                    "FROM device WHERE devno = ?";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-
                 stmt.setString(1, deviceNo);
 
                 try (ResultSet rs = stmt.executeQuery()) {
-
                     if (!rs.next()) {
                         System.out.println("Device not found.");
                         return;
                     }
 
-                    String serial = rs.getString("serialno");
-                    String type = rs.getString("devtype");
                     int active = rs.getInt("active");
+                    long revno = rs.getLong("revno");
+                    System.out.println("Serial Number: " + rs.getString("serialno"));
+                    System.out.println("Device Type: " + rs.getString("devtype"));
+                    System.out.println("Active: " + active);
 
-                    System.out.println("\nDevice Details:");
-                    System.out.println("Equipment Reference: " + deviceNo);
-                    System.out.println("Serial Number: " + serial);
-                    System.out.println("Device Type: " + type);
+                    String choice;
+                    while (true) {
+                        System.out.print("[1] Deactivate [2] Delete [3] Cancel: ");
+                        choice = scanner.nextLine().trim();
+                        if (choice.matches("[123]")) break;
+                        System.out.println("Invalid choice.");
+                    }
+                    if (choice.equals("3")) return;
 
-                    if (active == 0) {
-                        System.out.println("This device is already inactive.");
+                    if (choice.equals("1") && active == 0) {
+                        System.out.println("Device is already inactive.");
                         return;
                     }
 
-                    System.out.println("Status: Active");
+                    if (choice.equals("2")) {
+                        try (PreparedStatement check = conn.prepareStatement(
+                                "SELECT devno FROM countperiod WHERE devno = ? " +
+                                        "UNION ALL SELECT devno FROM radarcal WHERE devno = ?")) {
+                            check.setString(1, deviceNo);
+                            check.setString(2, deviceNo);
+                            try (ResultSet used = check.executeQuery()) {
+                                if (used.next()) {
+                                    System.out.println("Cannot delete: device has dependent records.");
+                                    return;
+                                }
+                            }
+                        }
+                    }
 
-                    System.out.print("\nAre you sure you want to deactivate this device? (Y/N): ");
+                    System.out.print("Are you sure? (Y/N): ");
+                    if (!scanner.nextLine().trim().equalsIgnoreCase("Y")) return;
 
-                    String confirmation = scanner.nextLine().trim();
-
-                    if (!confirmation.equalsIgnoreCase("Y")) {
-                        System.out.println("Deactivation cancelled.");
+                    if (choice.equals("1")) {
+                        deactivateDevice(deviceNo, revno);
                         return;
                     }
 
-                    deactivateDevice(deviceNo);
+                    boolean originalAutoCommit = conn.getAutoCommit();
+                    conn.setAutoCommit(false);
+
+                    try {
+                        for (String table : new String[]{"CAMERA", "RADAR"}) {
+                            try (PreparedStatement del = conn.prepareStatement(
+                                    "DELETE FROM " + table + " WHERE devno = ?")) {
+                                del.setString(1, deviceNo);
+                                del.executeUpdate();
+                            }
+                        }
+
+                        try (PreparedStatement del = conn.prepareStatement(
+                                "DELETE FROM device WHERE devno = ? AND revno = ?")) {
+                            del.setString(1, deviceNo);
+                            del.setLong(2, revno);
+
+                            if (del.executeUpdate() != 1) {
+                                conn.rollback();
+                                System.out.println("Record was changed. Try again.");
+                                return;
+                            }
+                        }
+
+                        conn.commit();
+                        System.out.println("Device deleted.");
+
+                    } catch (SQLException e) {
+                        conn.rollback();
+                        throw e;
+                    } finally {
+                        conn.setAutoCommit(originalAutoCommit);
+                    }
                 }
-
             } catch (SQLException e) {
-                System.out.println("Error retrieving device: " + e.getMessage());
+                System.out.println("Error: " + e.getMessage());
             }
         }
 
-        private void deactivateDevice(String deviceNo) {
+        private void deactivateDevice(String deviceNo, long revno) {
 
             String sql =
                     "UPDATE device SET active = 0, " +
                             "revno = revno + 1 " +
-                            "WHERE devno = ? AND active = 1";
+                            "WHERE devno = ? AND active = 1 AND revno = ?";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
                 stmt.setString(1, deviceNo);
+                stmt.setLong(2, revno);
 
                 int rowsUpdated = stmt.executeUpdate();
 
@@ -101,4 +142,3 @@ import java.util.Scanner;
                 System.out.println("Error deactivating device: " + e.getMessage());
             }
         }
-    }
