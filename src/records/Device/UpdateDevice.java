@@ -32,9 +32,9 @@ import java.util.Scanner;
 
             String sql = "SELECT d.serialno, d.mfrcode, d.devtype, " +
                          "c.resmp, c.nightmod, r.freqghz, r.rangem " +
-                         "FROM DEVICE d " +
-                         "LEFT JOIN CAMERA c ON d.devno = c.devno " +
-                         "LEFT JOIN RADAR r ON d.devno = r.devno " +
+                         "FROM device d " +
+                         "LEFT JOIN camera c ON d.devno = c.devno " +
+                         "LEFT JOIN radar r ON d.devno = r.devno " +
                          "WHERE d.devno = ?";
 
             try(PreparedStatement stmt = conn.prepareStatement(sql)){
@@ -230,14 +230,14 @@ import java.util.Scanner;
                 double range) {
 
             String deviceSQL =
-                    "UPDATE DEVICE SET serialno = ?, mfrcode = ?, " +
+                    "UPDATE device SET serialno = ?, mfrcode = ?, " +
                             "revno = revno + 1 WHERE devno = ?";
 
             String cameraSQL =
-                    "UPDATE CAMERA SET resmp = ?, nightmod = ? WHERE devno = ?";
+                    "UPDATE camera SET resmp = ?, nightmod = ? WHERE devno = ?";
 
             String radarSQL =
-                    "UPDATE RADAR SET freqghz = ?, rangem = ? WHERE devno = ?";
+                    "UPDATE radar SET freqghz = ?, rangem = ? WHERE devno = ?";
 
             try {
 

@@ -20,7 +20,7 @@ import reports.ReportPrinter;
  */
 public class PointCountsReport {
     private static final String TITLE = "Completed Traffic Counts by Monitoring Point";
-    private static final String MEMBER = "";
+    private static final String MEMBER = "Jason Carpz";
     // Accepts 2026-12-1 as well as 2026-12-01
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu-M-d")
             .withResolverStyle(ResolverStyle.STRICT);

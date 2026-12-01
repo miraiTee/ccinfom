@@ -11,7 +11,6 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
-
 import reports.ReportPrinter;
 
 public class VehCountReport {
@@ -19,7 +18,7 @@ public class VehCountReport {
     private final Connection conn;
     private Scanner scanner;
 
-    private static final String MEMBER = "Member 4";
+    private static final String MEMBER = "Andrei Corella";
 
     private static final String[] CSV_HEADERS = {
         "POINTNO",
@@ -251,12 +250,12 @@ public class VehCountReport {
                 "AVG(vc.vehicles) AS averagevehicles, " +
                 "MAX(vc.vehicles) AS maximumvehicles " +
 
-            "FROM VEHCOUNT vc " +
+            "FROM vehcount vc " +
 
-            "JOIN COUNTPERIOD cp " +
+            "JOIN countperiod cp " +
                 "ON vc.periodno = cp.periodno " +
 
-            "JOIN `POINT` p " +
+            "JOIN `point` p " +
                 "ON cp.pointno = p.pointno " +
 
             "WHERE cp.status = 'Completed' " +

@@ -2,10 +2,10 @@ package records.VehCount;
 
 import java.sql.Connection;
 import java.util.Scanner;
-import records.VehClassGuide.crud.CreateVehClassGuide;
-import records.VehClassGuide.crud.DeleteVehClassGuide;
-import records.VehClassGuide.crud.ReadVehClassGuide;
-import records.VehClassGuide.crud.UpdateVehClassGuide;
+import records.VehCount.crud.CreateVehCount;
+import records.VehCount.crud.DeleteVehCount;
+import records.VehCount.crud.ReadVehCount;
+import records.VehCount.crud.UpdateVehCount;
 
 /**
  * Manages CRUD operations for vehicle-count records.

@@ -25,12 +25,12 @@ import java.util.Scanner;
                          "d.devtype, d.active, " +
                          "c.resmp, c.nightmod, " +
                          "r.freqghz, r.rangem " +
-                         "FROM DEVICE d " +
-                         "JOIN MANUFACTURER m " +
+                         "FROM device d " +
+                         "JOIN manufacturer m " +
                                "ON d.mfrcode = m.mfrcode " +
-                         "LEFT JOIN CAMERA c " +
+                         "LEFT JOIN camera c " +
                                "ON d.devno = c.devno " +
-                         "LEFT JOIN RADAR r " +
+                         "LEFT JOIN radar r " +
                                 "ON d.devno = r.devno " +
                          "ORDER BY d.devno ASC";
 
@@ -53,12 +53,12 @@ import java.util.Scanner;
                          "d.devtype, d.active, " +
                          "c.resmp, c.nightmod, " +
                          "r.freqghz, r.rangem " +
-                         "FROM DEVICE d " +
-                         "JOIN MANUFACTURER m " +
+                         "FROM device d " +
+                         "JOIN manufacturer m " +
                                "ON d.mfrcode = m.mfrcode " +
-                         "LEFT JOIN CAMERA c " +
+                         "LEFT JOIN camera c " +
                                 "ON d.devno = c.devno " +
-                         "LEFT JOIN RADAR r " +
+                         "LEFT JOIN radar r " +
                                "ON d.devno = r.devno " +
                          "WHERE d.devno = ?";
 

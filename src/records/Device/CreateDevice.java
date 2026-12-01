@@ -2,10 +2,10 @@
 package records.Device;
 
 import java.sql.Connection;
-import java.util.Scanner;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Scanner;
 
     public class CreateDevice {
 
@@ -130,7 +130,7 @@ import java.sql.SQLException;
         // Generate the next equipment reference
         private String generateDeviceNo() throws SQLException {
 
-            String sql = "SELECT devno FROM DEVICE";
+            String sql = "SELECT devno FROM device";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql);
                  ResultSet rs = stmt.executeQuery()) {
@@ -242,7 +242,7 @@ import java.sql.SQLException;
 
                 // Insert common device information
                 String deviceSQL =
-                        "INSERT INTO DEVICE (devno, serialno, mfrcode, devtype) " +
+                        "INSERT INTO device (devno, serialno, mfrcode, devtype) " +
                                 "VALUES (?, ?, ?, ?)";
 
                 try (PreparedStatement stmt = conn.prepareStatement(deviceSQL)) {
@@ -259,7 +259,7 @@ import java.sql.SQLException;
                 if (deviceType.equals("Camera")) {
 
                     String cameraSQL =
-                            "INSERT INTO CAMERA (devno, resmp, nightmod) " +
+                            "INSERT INTO camera (devno, resmp, nightmod) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(cameraSQL)) {
@@ -274,7 +274,7 @@ import java.sql.SQLException;
                 } else {
 
                     String radarSQL =
-                            "INSERT INTO RADAR (devno, freqghz, rangem) " +
+                            "INSERT INTO radar (devno, freqghz, rangem) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(radarSQL)) {

@@ -81,7 +81,7 @@ import java.util.Scanner;
         private void deactivateDevice(String deviceNo) {
 
             String sql =
-                    "UPDATE DEVICE SET active = 0, " +
+                    "UPDATE device SET active = 0, " +
                             "revno = revno + 1 " +
                             "WHERE devno = ? AND active = 1";
 
