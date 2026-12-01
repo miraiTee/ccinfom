@@ -1,3 +1,4 @@
+
 package records.VehCount.crud;
 
 import java.sql.Connection;
@@ -5,7 +6,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Scanner;
-
 
 public class UpdateVehCount {
     private final Connection conn;
@@ -22,46 +22,59 @@ public class UpdateVehCount {
         System.out.print("Enter period number: ");
         String periodNo = scanner.nextLine().trim();
 
-        if (periodNo.isEmpty()) {
-            System.out.println("Period number cannot be empty.");
-            return;
-        }
+        System.out.print("Enter vehicle classification: ");
+        String vehClass = scanner.nextLine().trim();
 
-        String vehClass = selectVehicleClass();
-
-        if (vehClass == null) {
-            return;
-        }
-
-        long currentVehicles;
-        long currentRevNo;
-        String currentNotes;
-
-        String checkSql = """
-                SELECT vc.vehicles, vc.notes, vc.revno, cp.status
+        String selectSQL = """
+                SELECT
+                    vc.periodno,
+                    vc.vehclass,
+                    vc.vehicles,
+                    vc.notes,
+                    vc.revno,
+                    cp.status,
+                    cp.pointno,
+                    p.pointnam,
+                    p.coverage,
+                    cp.directn,
+                    cp.startat,
+                    cp.endat,
+                    cp.method,
+                    cp.devno,
+                    d.serialno
                 FROM vehcount vc
-                JOIN countperiod cp ON cp.periodno = vc.periodno
-                WHERE vc.periodno = ? AND vc.vehclass = ?
+                JOIN countperiod cp
+                    ON cp.periodno = vc.periodno
+                JOIN point p
+                    ON cp.pointno = p.pointno
+                LEFT JOIN device d
+                    ON cp.devno = d.devno
+                WHERE vc.periodno = ?
+                    AND vc.vehclass = ?
                 """;
 
-        try (PreparedStatement ps = conn.prepareStatement(checkSql)) {
+        long oldVehicles;
+        String oldNotes;
+        long oldRevNo;
+        String status;
+
+        try (PreparedStatement ps = conn.prepareStatement(selectSQL)) {
             ps.setString(1, periodNo);
             ps.setString(2, vehClass);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (!rs.next()) {
                     System.out.println("Vehicle-count record not found.");
                     return;
                 }
 
-                if (!rs.getString("status").equals("Draft")) {
-                    System.out.println("Cannot update records in a Completed period.");
-                    return;
-                }
+                oldVehicles = rs.getLong("vehicles");
+                oldNotes = rs.getString("notes");
+                oldRevNo = rs.getLong("revno");
+                status = rs.getString("status");
 
-                currentVehicles = rs.getLong("vehicles");
-                currentNotes = rs.getString("notes");
-                currentRevNo = rs.getLong("revno");
+                displayRecord(rs);
             }
 
         } catch (SQLException e) {
@@ -70,85 +83,135 @@ public class UpdateVehCount {
             return;
         }
 
-        System.out.println("\nCurrent vehicle count: " + currentVehicles);
-        System.out.print("Enter new vehicle count: ");
+        if (!"Draft".equals(status)) {
+            System.out.println(
+                    "This record cannot be updated because its period "
+                    + "is not in Draft status.");
+            return;
+        }
 
-        String input = scanner.nextLine().trim();
-        long newVehicles;
+        System.out.println("\nEnter new values.");
+        System.out.println("Press ENTER to keep the current value.");
 
-        try {
-            newVehicles = Long.parseLong(input);
+        System.out.println("Current vehicle count: " + oldVehicles);
+        System.out.print("New vehicle count: ");
 
-            if (newVehicles < 0 || newVehicles > 4294967295L) {
-                System.out.println("Count must be between 0 and 4294967295.");
+        String vehicleInput = scanner.nextLine().trim();
+        long newVehicles = oldVehicles;
+
+        if (!vehicleInput.isEmpty()) {
+            try {
+                newVehicles = Long.parseLong(vehicleInput);
+
+                if (newVehicles < 0 || newVehicles > 4294967295L) {
+                    System.out.println(
+                            "Count must be between 0 and 4294967295.");
+                    return;
+                }
+
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid vehicle count.");
                 return;
             }
-
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid vehicle count.");
-            return;
         }
 
         System.out.println("Current notes: "
-                + (currentNotes == null ? "-" : currentNotes));
-        System.out.print("Enter new notes (leave blank to clear): ");
+                + (oldNotes == null ? "-" : oldNotes));
 
-        String newNotes = scanner.nextLine().trim();
+        System.out.print("New notes (ENTER to keep, CLEAR to remove): ");
+        String notesInput = scanner.nextLine().trim();
 
-        if (newNotes.length() > 255) {
-            System.out.println("Notes cannot exceed 255 characters.");
-            return;
-        }
+        String newNotes = oldNotes;
 
-        if (newNotes.isEmpty()) {
+        if (notesInput.equalsIgnoreCase("CLEAR")) {
             newNotes = null;
+        } else if (!notesInput.isEmpty()) {
+            newNotes = notesInput;
         }
 
-        updateRecord(periodNo, vehClass, newVehicles,
-                newNotes, currentRevNo);
+        updateRecord(
+                periodNo,
+                vehClass,
+                newVehicles,
+                newNotes,
+                oldRevNo
+        );
     }
 
-    private String selectVehicleClass() {
-        String[] classes = {
-            "Car", "Motorcycle", "Bus", "Jeepney", "Truck", "Other"
-        };
+    private void displayRecord(ResultSet rs) throws SQLException {
+        System.out.println("\n========== RECORD DETAILS ==========");
 
-        System.out.println("\nVehicle Classifications:");
+        System.out.println("Period Number: "
+                + rs.getString("periodno"));
 
-        for (int i = 0; i < classes.length; i++) {
-            System.out.println("[" + (i + 1) + "] " + classes[i]);
+        System.out.println("Point Number: "
+                + rs.getString("pointno"));
+
+        System.out.println("Point Name: "
+                + rs.getString("pointnam"));
+
+        System.out.println("Coverage: "
+                + rs.getString("coverage"));
+
+        System.out.println("Direction: "
+                + rs.getString("directn"));
+
+        System.out.println("Start: "
+                + rs.getTimestamp("startat"));
+
+        System.out.println("End: "
+                + rs.getTimestamp("endat"));
+
+        System.out.println("Method: "
+                + rs.getString("method"));
+
+        String deviceNo = rs.getString("devno");
+
+        if (deviceNo != null) {
+            System.out.println("Device: "
+                    + deviceNo + " - "
+                    + rs.getString("serialno"));
+        } else {
+            System.out.println("Device: None");
         }
 
-        System.out.print("Select classification: ");
-        String input = scanner.nextLine().trim();
+        System.out.println("Status: "
+                + rs.getString("status"));
 
-        try {
-            int choice = Integer.parseInt(input);
+        System.out.println("Vehicle Classification: "
+                + rs.getString("vehclass"));
 
-            if (choice >= 1 && choice <= classes.length) {
-                return classes[choice - 1];
-            }
+        System.out.println("Vehicle Count: "
+                + rs.getLong("vehicles"));
 
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid input.");
-            return null;
-        }
+        System.out.println("Revision Number: "
+                + rs.getLong("revno"));
 
-        System.out.println("Invalid classification.");
-        return null;
+        String notes = rs.getString("notes");
+
+        System.out.println("Notes: "
+                + (notes == null || notes.isEmpty() ? "-" : notes));
+
+        System.out.println("====================================");
     }
 
     private void updateRecord(String periodNo, String vehClass,
             long vehicles, String notes, long oldRevNo) {
 
         String sql = """
-                UPDATE vehcount vc
-                JOIN countperiod cp ON cp.periodno = vc.periodno
-                SET vc.vehicles = ?, vc.notes = ?, vc.revno = vc.revno + 1
-                WHERE vc.periodno = ?
-                  AND vc.vehclass = ?
-                  AND vc.revno = ?
-                  AND cp.status = 'Draft'
+                UPDATE vehcount
+                SET vehicles = ?,
+                    notes = ?,
+                    revno = revno + 1
+                WHERE periodno = ?
+                    AND vehclass = ?
+                    AND revno = ?
+                    AND EXISTS (
+                        SELECT 1
+                        FROM countperiod
+                        WHERE countperiod.periodno = vehcount.periodno
+                            AND countperiod.status = 'Draft'
+                    )
                 """;
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -161,10 +224,12 @@ public class UpdateVehCount {
             int rowsAffected = ps.executeUpdate();
 
             if (rowsAffected > 0) {
-                System.out.println("Vehicle-count record updated successfully.");
+                System.out.println(
+                        "Vehicle-count record updated successfully.");
             } else {
-                System.out.println("Update failed. The period may have been "
-                        + "completed or the record may have changed.");
+                System.out.println(
+                        "Record was not updated. It may have been modified "
+                        + "by another user or its period is no longer Draft.");
             }
 
         } catch (SQLException e) {
