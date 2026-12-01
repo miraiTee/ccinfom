@@ -24,10 +24,27 @@ import java.util.Scanner;
             try {
 
                 // Generate equipment reference
-                String deviceNo = generateDeviceNo();
-
                 System.out.println("\n========== CREATE DEVICE ==========");
-                System.out.println("Generated Device No: " + deviceNo);
+                String deviceNo;
+
+                while (true) {
+                    System.out.print("Enter Equipment Reference: ");
+                    deviceNo = scanner.nextLine().trim();
+
+                    if (deviceNo.isEmpty()) {
+                        System.out.println("Reference cannot be empty.");
+                        continue;
+                    }
+
+                    try (PreparedStatement stmt = conn.prepareStatement(
+                            "SELECT 1 FROM device WHERE devno = ?")) {
+                        stmt.setString(1, deviceNo);
+                        try (ResultSet rs = stmt.executeQuery()) {
+                            if (!rs.next()) break;
+                        }
+                    }
+                    System.out.println("Reference already used.");
+                }
 
                 // Get serial number
                 System.out.print("Enter Serial Number: ");
@@ -40,16 +57,21 @@ import java.util.Scanner;
                 }
 
                 // Display manufacturers
-                displayManufacturers();
+                if (!displayManufacturers()) {
+                    System.out.println("No manufacturers available.");
+                    return;
+                }
 
-                // Get manufacturer code
-                System.out.print("Enter Manufacturer Code: ");
-                String manufacturerCode = scanner.nextLine().trim();
+                String manufacturerCode;
 
-                while (!manufacturerExists(manufacturerCode)) {
-                    System.out.println("Invalid manufacturer code.");
-                    System.out.print("Enter Manufacturer Code: ");
+                while (true) {
+                    System.out.print("Enter Manufacturer Code (blank to cancel): ");
                     manufacturerCode = scanner.nextLine().trim();
+
+                    if (manufacturerCode.isEmpty()) return;
+                    if (manufacturerExists(manufacturerCode)) break;
+
+                    System.out.println("Invalid manufacturer code.");
                 }
 
                 // Get device type
@@ -127,39 +149,11 @@ import java.util.Scanner;
 
 
 
-        // Generate the next equipment reference
-        private String generateDeviceNo() throws SQLException {
-
-            String sql = "SELECT devno FROM device";
-
-            try (PreparedStatement stmt = conn.prepareStatement(sql);
-                 ResultSet rs = stmt.executeQuery()) {
-
-                int highestNumber = 0;
-
-                while (rs.next()) {
-
-                    String deviceNo = rs.getString("devno");
-
-                    int number = Integer.parseInt(deviceNo.substring(2));
-
-                    if (number > highestNumber) {
-                        highestNumber = number;
-                    }
-                }
-
-                int nextNumber = highestNumber + 1;
-
-                return String.format("DV%03d", nextNumber);
-            }
-        }
-
-
-
         // Display available manufacturers
-        private void displayManufacturers() throws SQLException {
+        private boolean displayManufacturers() throws SQLException {
 
-            String sql = "SELECT mfrcode, mfrname FROM MANUFACTURER";
+            String sql = "SELECT mfrcode, mfrname FROM manufacturer";
+            boolean found = false;
 
             try (PreparedStatement stmt = conn.prepareStatement(sql);
                  ResultSet rs = stmt.executeQuery()) {
@@ -167,13 +161,12 @@ import java.util.Scanner;
                 System.out.println("\nAvailable Manufacturers:");
 
                 while (rs.next()) {
-
-                    System.out.println(
-                            rs.getString("mfrcode") + " - " +
-                                    rs.getString("mfrname")
-                    );
+                    found = true;
+                    System.out.println(rs.getString("mfrcode") + " - " +
+                            rs.getString("mfrname"));
                 }
             }
+            return found;
         }
 
 
@@ -181,7 +174,7 @@ import java.util.Scanner;
         // Check if manufacturer exists
         private boolean manufacturerExists(String manufacturerCode) throws SQLException {
 
-            String sql = "SELECT mfrcode FROM MANUFACTURER WHERE mfrcode = ?";
+            String sql = "SELECT mfrcode FROM manufacturer WHERE mfrcode = ?";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
@@ -239,11 +232,22 @@ import java.util.Scanner;
 
                 // Start transaction
                 conn.setAutoCommit(false);
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "SELECT 1 FROM device WHERE mfrcode = ? AND serialno = ?")) {
+                    stmt.setString(1, manufacturerCode);
+                    stmt.setString(2, serialNo);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            System.out.println("That manufacturer already has this serial number.");
+                            return;
+                        }
+                    }
+                }
 
                 // Insert common device information
                 String deviceSQL =
-                        "INSERT INTO device (devno, serialno, mfrcode, devtype) " +
-                                "VALUES (?, ?, ?, ?)";
+                        "INSERT INTO device (devno, serialno, mfrcode, devtype, active, revno) " +
+                                "VALUES (?, ?, ?, ?, 1, 1)";
 
                 try (PreparedStatement stmt = conn.prepareStatement(deviceSQL)) {
 
@@ -259,7 +263,7 @@ import java.util.Scanner;
                 if (deviceType.equals("Camera")) {
 
                     String cameraSQL =
-                            "INSERT INTO camera (devno, resmp, nightmod) " +
+                            "INSERT INTO CAMERA (devno, resmp, nightmod) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(cameraSQL)) {
@@ -274,7 +278,7 @@ import java.util.Scanner;
                 } else {
 
                     String radarSQL =
-                            "INSERT INTO radar (devno, freqghz, rangem) " +
+                            "INSERT INTO RADAR (devno, freqghz, rangem) " +
                                     "VALUES (?, ?, ?)";
 
                     try (PreparedStatement stmt = conn.prepareStatement(radarSQL)) {
