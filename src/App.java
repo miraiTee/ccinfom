@@ -12,10 +12,9 @@ import reports.CompletedPoint.CICReport;
 import reports.DeviceReport.DeviceReport;
 import reports.PointCounts.PointCountsReport;
 import records.VehCount.VehCountRecords;
-
+import records.RadarCal.RadarCalRecords;
 
 public class App {
-    
     public static Scanner s = new Scanner(System.in);
 
     public static void main(String[] args) {
@@ -43,7 +42,6 @@ public class App {
         }
     }
 
-
     private static void handleLogin() {
     Profile profile = enterProfile();
     Database database = new Database();
@@ -68,7 +66,6 @@ public class App {
                     new PointRecords(conn, s).run();
                     break;
                 case 2: 
-                    // devices
                     DeviceRecords deviceRecords = new DeviceRecords(conn, s);
                     deviceRecords.run();
                     break;
@@ -81,7 +78,8 @@ public class App {
                     vehCountRecords.run();
                     break;
                 case 5:
-                    //radarcal
+                    RadarCalRecords radarCalRecords = new RadarCalRecords(conn, s);
+                    radarCalRecords.run();
                     break;
                 default: System.out.println("Invalid choice");
             }
