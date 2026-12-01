@@ -58,14 +58,14 @@ public class DeleteVehClassGuide {
     }
 
     private int getRequiredStatus(String vehClass) {
-        String sql = "SELECT isrequired FROM VEHCLASSGUIDE WHERE vehclass = ?";
+        String sql = "SELECT required FROM vehclassguide WHERE vehclass = ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, vehClass);
 
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getInt("isrequired");
+                    return rs.getInt("required");
                 }
             }
 
@@ -77,7 +77,7 @@ public class DeleteVehClassGuide {
     }
 
     private boolean isReferenced(String vehClass) {
-        String sql = "SELECT COUNT(*) FROM VEHCOUNT WHERE vehclass = ?";
+        String sql = "SELECT COUNT(*) FROM vehcount WHERE vehclass = ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, vehClass);
@@ -97,7 +97,7 @@ public class DeleteVehClassGuide {
     }
 
     private void deleteClassification(String vehClass) {
-        String sql = "DELETE FROM VEHCLASSGUIDE WHERE vehclass = ?";
+        String sql = "DELETE FROM vehclassguide WHERE vehclass = ?";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, vehClass);

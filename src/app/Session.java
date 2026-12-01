@@ -42,7 +42,6 @@ public class Session {
         try {
             if (connection != null && !connection.isClosed()) {
                 connection.close();
-                System.out.println("Database connection closed.");
             }
         } catch (SQLException e) {
             System.err.println("Error closing connection: " + e.getMessage());
@@ -98,7 +97,7 @@ public class Session {
             if (roles.contains("edsa_supervisor")) return "supervisor";
             return "operator";
         } catch (SQLException e) {
-            return "operator"; // least privilege on any failure
+            return "operator";
         }
     }
 }

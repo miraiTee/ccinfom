@@ -1,5 +1,6 @@
 package records.CountPeriod.crud;
 
+import app.Session;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -17,6 +18,9 @@ public class DeletePeriods {
     }
 
     public void run() {
+        if (!Session.requireSupervisor("delete a period")) {
+            return;
+        }
         try {
             if (!showPeriods()) {
                 return;

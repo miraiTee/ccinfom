@@ -34,7 +34,7 @@ GRANT SELECT                  ON mysql.default_roles TO 'edsa_admin';
 -- Initial staff accounts
 CREATE USER IF NOT EXISTS 'edsa_operator1'@'localhost'   IDENTIFIED BY 'Op3#12345';
 CREATE USER IF NOT EXISTS 'edsa_supervisor1'@'localhost' IDENTIFIED BY 'Su4ah#12345';
-CREATE USER IF NOT EXISTS 'edsa_admin1'@'localhost'      IDENTIFIED BY 'Endmin#12345';
+CREATE USER IF NOT EXISTS 'edsa_admin1'@'localhost'      IDENTIFIED BY '';
 
 -- If an account already existed, reset it to the passwords above.
 ALTER USER 'edsa_operator1'@'localhost'   IDENTIFIED BY 'Op3#12345';
@@ -48,4 +48,4 @@ GRANT 'edsa_admin'      TO 'edsa_admin1'@'localhost';
 -- Without this the role is not active when the person logs in.
 SET DEFAULT ROLE 'edsa_operator'   TO 'edsa_operator1'@'localhost';
 SET DEFAULT ROLE 'edsa_supervisor' TO 'edsa_supervisor1'@'localhost';
-SET DEFAULT ROLE 'edsa_admin'      TO 'edsa_admin1'@'localhost';
+SET DEFAULT ROLE 'edsa_admin'      TO 'edsa_admin1'@'localhost';Endmin#12345

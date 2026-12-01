@@ -10,17 +10,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Rules shared by the create / read / update screens, so they cannot drift apart.
- *
- * A device is eligible for an interval when it
- *  - is active (only when assigning it; see isDeviceValidForCompletion), and
- *  - is not assigned to another (overlapping) period.
- *
- * Calibration is deliberately NOT checked here. A failed calibration inactivates the device
- * in Member 2's save, and reactivation is an authorized staff decision, so "active" already
- * carries the eligibility decision.
- */
 final class PeriodRules {
     static final Duration PERIOD_LENGTH = Duration.ofMinutes(15);
 
@@ -84,16 +73,11 @@ final class PeriodRules {
         return devices;
     }
 
-    /** For ASSIGNING a device (create / edit): it must be active now and free for the interval. */
     static boolean isDeviceEligible(Connection conn, String devNo, LocalDateTime startAt,
             String excludePeriodNo, boolean lock) throws SQLException {
         return checkDevice(conn, devNo, startAt, excludePeriodNo, lock, true);
     }
 
-    /**
-     * For COMPLETING a period that already has the device: only overlap is checked, not
-     * whether the device is still active today (retiring a device must not strand old drafts).
-     */
     static boolean isDeviceValidForCompletion(Connection conn, String devNo, LocalDateTime startAt,
             String excludePeriodNo, boolean lock) throws SQLException {
         return checkDevice(conn, devNo, startAt, excludePeriodNo, lock, false);
@@ -102,13 +86,21 @@ final class PeriodRules {
     private static boolean checkDevice(Connection conn, String devNo, LocalDateTime startAt,
             String excludePeriodNo, boolean lock, boolean requireActive) throws SQLException {
         if (lock) {
-            String lockSql = "SELECT 1 FROM device WHERE devno = ?"
-                    + (requireActive ? " AND active = 1" : "") + " FOR UPDATE";
+            String lockSql = """
+                    SELECT 1 FROM countperiod
+                    WHERE devno = ?
+                      AND periodno <> ?
+                      AND startat < ?
+                      AND endat > ?
+                    FOR UPDATE
+                    """;
             try (PreparedStatement l = conn.prepareStatement(lockSql)) {
                 l.setString(1, devNo);
+                l.setString(2, excludePeriodNo);
+                l.setTimestamp(3, Timestamp.valueOf(startAt.plus(PERIOD_LENGTH)));
+                l.setTimestamp(4, Timestamp.valueOf(startAt));
                 try (ResultSet rs = l.executeQuery()) {
-                    if (!rs.next()) {
-                        return false;
+                    while (rs.next()) {
                     }
                 }
             }
@@ -124,12 +116,10 @@ final class PeriodRules {
         }
     }
 
-    /** Every vehicle category, in the guide's own order (used for the worksheet). */
     static List<String> allClasses(Connection conn) throws SQLException {
         return readClasses(conn, "SELECT vehclass FROM vehclassguide ORDER BY vehclass");
     }
 
-    /** Categories that must have a valid count before a period can be completed. */
     static List<String> requiredClasses(Connection conn) throws SQLException {
         return readClasses(conn,
                 "SELECT vehclass FROM vehclassguide WHERE required = 1 ORDER BY vehclass");

@@ -8,7 +8,7 @@ import java.util.Scanner;
 
 /**
  * Handles viewing and searching vehicle classification entries
- * from the VEHCLASSGUIDE table.
+ * from the vehclassguide table.
  */
 public class ReadVehClassGuide {
 
@@ -31,8 +31,8 @@ public class ReadVehClassGuide {
      */
     public void viewAllClassifications() {
 
-        String sql = "SELECT vehclass, description, isrequired "
-                + "FROM VEHCLASSGUIDE ORDER BY vehclass";
+        String sql = "SELECT vehclass, description, required "
+                + "FROM vehclassguide ORDER BY vehclass";
 
         try (PreparedStatement stmt = conn.prepareStatement(sql);
              ResultSet rs = stmt.executeQuery()) {
@@ -53,7 +53,7 @@ public class ReadVehClassGuide {
 
                 System.out.printf("%-15s %-10s %s%n",
                         rs.getString("vehclass"),
-                        rs.getInt("isrequired") == 1 ? "Yes" : "No",
+                        rs.getInt("required") == 1 ? "Yes" : "No",
                         rs.getString("description"));
             }
 
@@ -82,8 +82,8 @@ public class ReadVehClassGuide {
             return;
         }
 
-        String sql = "SELECT vehclass, description, isrequired "
-                + "FROM VEHCLASSGUIDE WHERE vehclass = ?";
+        String sql = "SELECT vehclass, description, required "
+                + "FROM vehclassguide WHERE vehclass = ?";
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
@@ -99,7 +99,7 @@ public class ReadVehClassGuide {
                     System.out.println("Description: "
                             + rs.getString("description"));
                     System.out.println("Required: "
-                            + (rs.getInt("isrequired") == 1 ? "Yes" : "No"));
+                            + (rs.getInt("required") == 1 ? "Yes" : "No"));
 
                 } else {
                     System.out.println("No matching classification found.");

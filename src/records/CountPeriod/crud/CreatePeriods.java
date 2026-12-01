@@ -24,8 +24,8 @@ public class CreatePeriods {
     private final ArrayList<String> activeDevices = new ArrayList<>();
     private final ArrayList<String> activeDeviceLabels = new ArrayList<>();
 
-    private String pointNo;     
-    
+    private String pointNo;
+
     private Direction directn;
     private LocalDate startDate;
     private LocalTime startTime;
@@ -105,7 +105,7 @@ public class CreatePeriods {
     }
 
     public void setPoint() {
-    
+
         try {
             getPoints();
         } catch (SQLException e) {
@@ -332,7 +332,7 @@ public class CreatePeriods {
             System.out.println("Could not refresh active devices: " + e.getMessage());
             return;
         }
-        
+
         if (activeDevices.isEmpty()) {
             System.out.println("No active devices are free for this interval.");
             return;
@@ -419,8 +419,6 @@ public class CreatePeriods {
             return;
         }
 
-        // Two operators can generate the same next number at once; the primary key
-        // rejects the second one, so try again with a fresh number.
         for (int attempt = 1; attempt <= 3; attempt++) {
             if (!attemptCreate(endAt, attempt == 3)) {
                 return;
@@ -428,21 +426,19 @@ public class CreatePeriods {
         }
     }
 
-    // returns true only when the insert hit a duplicate key and should be retried
     private boolean attemptCreate(LocalDateTime endAt, boolean lastAttempt) {
         boolean originalAutoCommit = true;
         try {
             originalAutoCommit = conn.getAutoCommit();
             conn.setAutoCommit(false);
 
-            // lock the point/device rows so two operators can't claim the same interval
-            if (!lockActive("SELECT active FROM point WHERE pointno = ? FOR UPDATE", pointNo)) {
+            if (!isActive("SELECT active FROM point WHERE pointno = ?", pointNo)) {
                 System.out.println("That point is no longer active.");
                 conn.rollback();
                 return false;
             }
             if (devNo != null
-                    && !lockActive("SELECT active FROM device WHERE devno = ? FOR UPDATE", devNo)) {
+                    && !isActive("SELECT active FROM device WHERE devno = ?", devNo)) {
                 System.out.println("That device is no longer active.");
                 conn.rollback();
                 return false;
@@ -453,7 +449,7 @@ public class CreatePeriods {
                 return false;
             }
 
-            // Re-check the full device rules now that the rows are locked
+            // Re-check the full device rules inside the transaction
             if (devNo != null && !PeriodRules.isDeviceEligible(conn, devNo, startAt, "", true)) {
                 System.out.println("That device is not eligible for this interval "
                         + "(it is no longer active, or it is already assigned to an overlapping period).");
@@ -513,7 +509,7 @@ public class CreatePeriods {
         }
     }
 
-    private boolean lockActive(String sql, String key) throws SQLException {
+    private boolean isActive(String sql, String key) throws SQLException {
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, key);
             try (ResultSet rs = stmt.executeQuery()) {
@@ -570,6 +566,8 @@ public class CreatePeriods {
             LocalDateTime endAt,
             String devNo
     ) throws SQLException {
+        // FOR UPDATE locks the overlapping countperiod rows (operators may lock these),
+        // so two operators can't claim the same interval or device at the same time.
         String sql = """
                 SELECT periodno, pointno, directn, devno
                 FROM countperiod
@@ -579,6 +577,7 @@ public class CreatePeriods {
                         (pointno = ? AND directn = ?)
                         OR (? IS NOT NULL AND devno = ?)
                     )
+                FOR UPDATE
                 """;
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {

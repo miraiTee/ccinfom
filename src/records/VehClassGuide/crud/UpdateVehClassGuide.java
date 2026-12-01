@@ -8,7 +8,7 @@ import java.util.Scanner;
 
 /**
  * Handles updating vehicle classification entries
- * in the VEHCLASSGUIDE table.
+ * in the vehclassguide table.
  */
 public class UpdateVehClassGuide {
 
@@ -79,8 +79,8 @@ public class UpdateVehClassGuide {
                 System.out.print("Enter New Description: ");
                 description = scanner.nextLine().trim();
 
-                while (description.isEmpty()) {
-                    System.out.println("Description cannot be empty.");
+                while (description.isEmpty() || description.length() > 45) {
+                    System.out.println("Description must be 1-45 characters.");
                     System.out.print("Enter New Description: ");
                     description = scanner.nextLine().trim();
                 }
@@ -109,7 +109,7 @@ public class UpdateVehClassGuide {
     private boolean classificationExists(String vehicleClass)
             throws SQLException {
 
-        String sql = "SELECT vehclass FROM VEHCLASSGUIDE WHERE vehclass = ?";
+        String sql = "SELECT vehclass FROM vehclassguide WHERE vehclass = ?";
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
@@ -163,7 +163,7 @@ public class UpdateVehClassGuide {
             Integer isRequired) throws SQLException {
 
         StringBuilder sql = new StringBuilder(
-                "UPDATE VEHCLASSGUIDE SET ");
+                "UPDATE vehclassguide SET ");
 
         if (description != null) {
             sql.append("description = ?");
@@ -173,7 +173,7 @@ public class UpdateVehClassGuide {
             if (description != null) {
                 sql.append(", ");
             }
-            sql.append("isrequired = ?");
+            sql.append("required = ?");
         }
 
         sql.append(" WHERE vehclass = ?");
