@@ -21,44 +21,55 @@ public class DeleteVehCount {
         System.out.print("Enter period number: ");
         String periodNo = scanner.nextLine().trim();
 
-        if (periodNo.isEmpty()) {
-            System.out.println("Period number cannot be empty.");
-            return;
-        }
+        System.out.print("Enter vehicle classification: ");
+        String vehClass = scanner.nextLine().trim();
 
-        String vehClass = selectVehicleClass();
-
-        if (vehClass == null) {
-            return;
-        }
-
-        long vehicles;
-        long revNo;
-
-        String checkSql = """
-                SELECT vc.vehicles, vc.revno, cp.status
+        String selectSQL = """
+                SELECT
+                    vc.periodno,
+                    vc.vehclass,
+                    vc.vehicles,
+                    vc.notes,
+                    vc.revno,
+                    cp.status,
+                    cp.pointno,
+                    p.pointnam,
+                    p.coverage,
+                    cp.directn,
+                    cp.startat,
+                    cp.endat,
+                    cp.method,
+                    cp.devno,
+                    d.serialno
                 FROM vehcount vc
-                JOIN countperiod cp ON cp.periodno = vc.periodno
-                WHERE vc.periodno = ? AND vc.vehclass = ?
+                JOIN countperiod cp
+                    ON cp.periodno = vc.periodno
+                JOIN point p
+                    ON cp.pointno = p.pointno
+                LEFT JOIN device d
+                    ON cp.devno = d.devno
+                WHERE vc.periodno = ?
+                    AND vc.vehclass = ?
                 """;
 
-        try (PreparedStatement ps = conn.prepareStatement(checkSql)) {
+        long oldRevNo;
+        String status;
+
+        try (PreparedStatement ps = conn.prepareStatement(selectSQL)) {
             ps.setString(1, periodNo);
             ps.setString(2, vehClass);
 
             try (ResultSet rs = ps.executeQuery()) {
+
                 if (!rs.next()) {
                     System.out.println("Vehicle-count record not found.");
                     return;
                 }
 
-                if (!rs.getString("status").equals("Draft")) {
-                    System.out.println("Cannot delete records in a Completed period.");
-                    return;
-                }
+                oldRevNo = rs.getLong("revno");
+                status = rs.getString("status");
 
-                vehicles = rs.getLong("vehicles");
-                revNo = rs.getLong("revno");
+                displayRecord(rs);
             }
 
         } catch (SQLException e) {
@@ -67,10 +78,12 @@ public class DeleteVehCount {
             return;
         }
 
-        System.out.println("\nRecord to delete:");
-        System.out.println("Period Number: " + periodNo);
-        System.out.println("Classification: " + vehClass);
-        System.out.println("Vehicle Count: " + vehicles);
+        if (!"Draft".equals(status)) {
+            System.out.println(
+                    "This record cannot be deleted because its period "
+                    + "is not in Draft status.");
+            return;
+        }
 
         System.out.print("\nAre you sure you want to delete this record? (Y/N): ");
         String confirmation = scanner.nextLine().trim();
@@ -79,63 +92,96 @@ public class DeleteVehCount {
             System.out.println("Deletion cancelled.");
             return;
         }
-
-        deleteRecord(periodNo, vehClass, revNo);
+        deleteRecord(periodNo, vehClass, oldRevNo);
     }
 
-    private String selectVehicleClass() {
-        String[] classes = {
-            "Car", "Motorcycle", "Bus", "Jeepney", "Truck", "Other"
-        };
+    private void displayRecord(ResultSet rs) throws SQLException {
+        System.out.println("\n========== RECORD DETAILS ==========");
 
-        System.out.println("\nVehicle Classifications:");
+        System.out.println("Period Number: "
+                + rs.getString("periodno"));
 
-        for (int i = 0; i < classes.length; i++) {
-            System.out.println("[" + (i + 1) + "] " + classes[i]);
+        System.out.println("Point Number: "
+                + rs.getString("pointno"));
+
+        System.out.println("Point Name: "
+                + rs.getString("pointnam"));
+
+        System.out.println("Coverage: "
+                + rs.getString("coverage"));
+
+        System.out.println("Direction: "
+                + rs.getString("directn"));
+
+        System.out.println("Start: "
+                + rs.getTimestamp("startat"));
+
+        System.out.println("End: "
+                + rs.getTimestamp("endat"));
+
+        System.out.println("Method: "
+                + rs.getString("method"));
+
+        String deviceNo = rs.getString("devno");
+
+        if (deviceNo != null) {
+            System.out.println("Device: "
+                    + deviceNo + " - "
+                    + rs.getString("serialno"));
+        } else {
+            System.out.println("Device: None");
         }
 
-        System.out.print("Select classification: ");
-        String input = scanner.nextLine().trim();
+        System.out.println("Status: "
+                + rs.getString("status"));
 
-        try {
-            int choice = Integer.parseInt(input);
+        System.out.println("Vehicle Classification: "
+                + rs.getString("vehclass"));
 
-            if (choice >= 1 && choice <= classes.length) {
-                return classes[choice - 1];
-            }
+        System.out.println("Vehicle Count: "
+                + rs.getLong("vehicles"));
 
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid input.");
-            return null;
-        }
+        System.out.println("Revision Number: "
+                + rs.getLong("revno"));
 
-        System.out.println("Invalid classification.");
-        return null;
+        String notes = rs.getString("notes");
+
+        System.out.println("Notes: "
+                + (notes == null || notes.isEmpty() ? "-" : notes));
+
+        System.out.println("====================================");
     }
 
-    private void deleteRecord(String periodNo, String vehClass, long revNo) {
+    private void deleteRecord(String periodNo, String vehClass,
+            long oldRevNo) {
+
         String sql = """
-                DELETE vc
-                FROM vehcount vc
-                JOIN countperiod cp ON cp.periodno = vc.periodno
-                WHERE vc.periodno = ?
-                  AND vc.vehclass = ?
-                  AND vc.revno = ?
-                  AND cp.status = 'Draft'
+                DELETE FROM vehcount
+                WHERE periodno = ?
+                    AND vehclass = ?
+                    AND revno = ?
+                    AND EXISTS (
+                        SELECT 1
+                        FROM countperiod
+                        WHERE countperiod.periodno = vehcount.periodno
+                            AND countperiod.status = 'Draft'
+                    )
                 """;
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, periodNo);
             ps.setString(2, vehClass);
-            ps.setLong(3, revNo);
+            ps.setLong(3, oldRevNo);
 
             int rowsAffected = ps.executeUpdate();
 
             if (rowsAffected > 0) {
-                System.out.println("Vehicle-count record deleted successfully.");
+                System.out.println(
+                        "Vehicle-count record deleted successfully.");
             } else {
-                System.out.println("Deletion failed. The period may have been "
-                        + "completed or the record may have changed.");
+                System.out.println(
+                        "Record was not deleted. It may have been modified "
+                        + "by another user or its period is no longer Draft.");
             }
 
         } catch (SQLException e) {
