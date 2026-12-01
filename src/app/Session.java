@@ -1,9 +1,9 @@
-// mago
 package app;
 
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Scanner;
+import java.sql.Statement;
 
 /***
  * Singleton class used to define a user's session in the app.
@@ -11,19 +11,22 @@ import java.util.Scanner;
  * 
  * Contains a profile and valid connection with it.
  * 
+ * The role (Operator, Supervisor or Admin) comes from the user's MySQL account
+ * (see GROUP10_Roles_Script.sql). It is read once when the session starts,
+ * so it never carries over to the next user after a profile change.
+ * 
  * Session
  */
 public class Session {
     private static Session instance;
     private Profile userProfile;
     private Connection connection;
-
-    private static boolean operator = false;
-    private static boolean supervisor = false;
+    private String role; // "admin", "supervisor" or "operator"
 
     private Session(Profile profile, Connection conn) {
         this.userProfile = profile;
         this.connection = conn;
+        this.role = detectRole(conn);
     }
 
     public static Session startSession(Profile profile, Connection conn) {
@@ -54,28 +57,48 @@ public class Session {
     public Profile getUserProfile() {
         return userProfile;
     }
-    
+
     public static boolean isAuthenticated() {
         return instance != null;
     }
 
-    public static void login(Scanner s) {
-        System.out.print("Role (1 = Operator, 2 = Supervisor): ");
-        if (!s.nextLine().trim().equals("2")) {
-            supervisor = false;
-            System.out.println("Continuing as Operator.");
-            return;
-        }
-
-        String pin = System.getenv("EDSA_SUPERVISOR_PIN");
-        System.out.print("Supervisor PIN: ");
-        String entered = s.nextLine().trim();
-
-        supervisor = pin != null && !pin.isEmpty() && pin.equals(entered);
-        System.out.println(supervisor
-                ? "Continuing as Supervisor."
-                : "Wrong PIN, or no PIN is configured. Continuing as Operator.");
+    public static boolean isSupervisor() {
+        return instance != null && "supervisor".equals(instance.role);
     }
 
-    public static boolean isSupervisor() { return supervisor; }
+    public static boolean isAdmin() {
+        return instance != null && "admin".equals(instance.role);
+    }
+
+    /** Label for display, e.g. in the main menu. */
+    public static String roleLabel() {
+        if (isAdmin()) return "Admin";
+        if (isSupervisor()) return "Supervisor";
+        return "Operator";
+    }
+
+    public static boolean requireSupervisor(String action) {
+        if (isSupervisor()) return true;
+        System.out.println("Not authorized: " + action + " needs a supervisor account.");
+        return false;
+    }
+
+    /**
+     * Reads the active MySQL role. CURRENT_ROLE() returns text such as
+     * `edsa_admin`@`%`, so the app roles are matched by their full edsa_ names.
+     * Any failure falls back to the least-privileged role.
+     */
+    private static String detectRole(Connection conn) {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT CURRENT_ROLE()")) {
+            if (!rs.next()) return "operator";
+            String roles = rs.getString(1);
+            if (roles == null) return "operator";
+            if (roles.contains("edsa_admin")) return "admin";
+            if (roles.contains("edsa_supervisor")) return "supervisor";
+            return "operator";
+        } catch (SQLException e) {
+            return "operator"; // least privilege on any failure
+        }
+    }
 }
