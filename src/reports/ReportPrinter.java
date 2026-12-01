@@ -1,7 +1,8 @@
-
 package reports;
 
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -31,7 +32,6 @@ public final class ReportPrinter {
         System.out.println("  " + title);
         System.out.println("============================================================");
 
-        // Report information
         for (String line : header) {
             System.out.println(line);
         }
@@ -44,7 +44,6 @@ public final class ReportPrinter {
             return;
         }
 
-        // Calculate column widths
         int[] widths = new int[headers.length];
 
         for (int i = 0; i < headers.length; i++) {
@@ -56,17 +55,14 @@ public final class ReportPrinter {
             }
         }
 
-        // Print column headers
         printRow(headers, widths);
 
-        // Print separator
         for (int width : widths) {
             System.out.print("-".repeat(width + 2) + "+");
         }
 
         System.out.println();
 
-        // Print data
         for (String[] row : rows) {
             String[] safeRow = new String[row.length];
 
@@ -83,10 +79,8 @@ public final class ReportPrinter {
     }
 
     private static void printRow(String[] values, int[] widths) {
-
         for (int i = 0; i < values.length; i++) {
             String value = values[i] == null ? "-" : values[i];
-
             System.out.printf(" %-" + widths[i] + "s |", value);
         }
 
@@ -121,13 +115,11 @@ public final class ReportPrinter {
             Object... params) {
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-
             for (int i = 0; i < params.length; i++) {
                 stmt.setObject(i + 1, params[i]);
             }
 
             try (ResultSet rs = stmt.executeQuery()) {
-
                 ResultSetMetaData md = rs.getMetaData();
                 int n = md.getColumnCount();
 
@@ -140,7 +132,6 @@ public final class ReportPrinter {
                 List<String[]> rows = new ArrayList<>();
 
                 while (rs.next()) {
-
                     String[] row = new String[n];
 
                     for (int i = 0; i < n; i++) {
@@ -159,14 +150,13 @@ public final class ReportPrinter {
                     offerExport(s, title, header, headers, rows);
                 }
             }
-
         } catch (SQLException e) {
             System.out.println("Could not run report: " + e.getMessage());
         }
     }
 
     /*
-     * CSV file generation
+     * CSV file generation in the log folder
      */
     private static void export(
             String title,
@@ -179,32 +169,35 @@ public final class ReportPrinter {
                         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
                 + ".csv";
 
-        try (PrintWriter out = new PrintWriter(name, "UTF-8")) {
+        Path logDirectory = Path.of("log");
+        Path file = logDirectory.resolve(name);
 
-            for (String line : preamble) {
-                out.println(csvLine(new String[] { line }));
+        try {
+            Files.createDirectories(logDirectory);
+
+            try (PrintWriter out = new PrintWriter(file.toFile(), "UTF-8")) {
+                for (String line : preamble) {
+                    out.println(csvLine(new String[] { line }));
+                }
+
+                out.println();
+                out.println(csvLine(headers));
+
+                for (String[] row : rows) {
+                    out.println(csvLine(row));
+                }
             }
 
-            out.println();
-            out.println(csvLine(headers));
-
-            for (String[] row : rows) {
-                out.println(csvLine(row));
-            }
-
-            System.out.println("Saved to " + name);
-
+            System.out.println("Saved to " + file);
         } catch (Exception e) {
             System.out.println("Could not write file: " + e.getMessage());
         }
     }
 
     private static String csvLine(String[] cells) {
-
         StringBuilder sb = new StringBuilder();
 
         for (int i = 0; i < cells.length; i++) {
-
             if (i > 0) {
                 sb.append(',');
             }
