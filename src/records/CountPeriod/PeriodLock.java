@@ -1,17 +1,10 @@
-
-package records.CountPeriod.crud;
+package records.CountPeriod;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-
-import records.CountPeriod.CountPeriod;
-import records.CountPeriod.Direction;
-import records.CountPeriod.Method;
-import records.CountPeriod.PeriodNo;
-import records.CountPeriod.Status;
 
 public final class PeriodLock {
 

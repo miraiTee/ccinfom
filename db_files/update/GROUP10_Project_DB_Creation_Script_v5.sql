@@ -74,29 +74,30 @@ CREATE DATABASE IF NOT EXISTS G10_edsatraffic;
 USE G10_edsatraffic;
 
 CREATE TABLE periodcorrection (
-    correctionno VARCHAR(16) PRIMARY KEY,
-
+    correctionno INT AUTO_INCREMENT PRIMARY KEY,
     periodno VARCHAR(16) NOT NULL,
+    revno INT NOT NULL,
 
     requestedby VARCHAR(16) NOT NULL,
     requestdate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    reason VARCHAR(255) NOT NULL,
+    note VARCHAR(255) NOT NULL,
 
     status ENUM('Pending', 'Approved', 'Rejected')
         NOT NULL DEFAULT 'Pending',
 
     reviewedby VARCHAR(16) NULL,
     reviewdate DATETIME NULL,
-    reviewnote VARCHAR(255) NULL,
-
-    revno INT NOT NULL DEFAULT 1,
 
     CONSTRAINT fk_periodcorrection_countperiod
         FOREIGN KEY (periodno)
         REFERENCES countperiod(periodno)
-);
+        ON DELETE RESTRICT,
 
-CREATE TABLE `barangay` (
+    INDEX idx_correction_status (status),
+    INDEX idx_correction_period_status (periodno, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE `barangay` (:
  brgycode VARCHAR(8) NOT NULL PRIMARY KEY,
  brgyname VARCHAR(80) NOT NULL,
  revno INT UNSIGNED NOT NULL DEFAULT 1
