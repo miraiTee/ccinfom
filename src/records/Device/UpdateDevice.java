@@ -30,7 +30,7 @@ import java.util.Scanner;
                 return;
             }
 
-            String sql = "SELECT d.serialno, d.mfrcode, d.devtype, " +
+            String sql = "SELECT d.serialno, d.mfrcode, d.devtype, d.revno, " +
                          "c.resmp, c.nightmod, r.freqghz, r.rangem " +
                          "FROM device d " +
                          "LEFT JOIN camera c ON d.devno = c.devno " +
@@ -50,11 +50,13 @@ import java.util.Scanner;
                     String currentSerial = rs.getString("serialno");
                     String currentMfr = rs.getString("mfrcode");
                     String deviceType = rs.getString("devtype");
+                    long loadedRevno = rs.getLong("revno");
 
                     System.out.println("\nCurrent Device Details: ");
                     System.out.println("Serial Number: " + currentSerial);
                     System.out.println("Manufacturer COde: " + currentMfr);
                     System.out.println("Device Type: " + deviceType);
+                    System.out.println("Rev no: " + loadedRevno);
 
                     String newSerial = currentSerial;
                     String newMfr = currentMfr;
@@ -84,6 +86,20 @@ import java.util.Scanner;
                         System.out.println("Manufacturer code does not exist. Try again");
                     }
 
+                    String oldMfrName = "";
+
+                    try (PreparedStatement nameStmt = conn.prepareStatement(
+                            "SELECT mfrname FROM manufacturer WHERE mfrcode = ?")) {
+                        nameStmt.setString(1, newMfr);
+                        try (ResultSet nameRs = nameStmt.executeQuery()) {
+                            if (nameRs.next()) oldMfrName = nameRs.getString("mfrname");
+                        }
+                    }
+
+                    System.out.print("Correct name of " + oldMfrName +
+                            " for all its devices (Enter to keep): ");
+                    String newMfrName = scanner.nextLine().trim();
+
                     double newResolution = 0;
                     double newFrequency = 0;
                     double newRange = 0;
@@ -110,13 +126,10 @@ import java.util.Scanner;
                                 newNightMode = currentNightMode;
                                 break;
                             }
-                            if(input.equals("None") ||
-                               input.equals("LowLight") ||
-                               input.equals("Infrared")){
-
-                                newNightMode = input;
-                                break;
+                            for (String mode : new String[]{"None", "LowLight", "Infrared"}) {
+                                if (mode.equalsIgnoreCase(input)) newNightMode = mode;
                             }
+                            if (!newNightMode.isEmpty()) break;
 
                             System.out.println("Invalid night mode. Try again");
                         }
@@ -146,7 +159,10 @@ import java.util.Scanner;
                             newResolution,
                             newNightMode,
                             newFrequency,
-                            newRange
+                            newRange,
+                            loadedRevno,
+                            oldMfrName,
+                            newMfrName
                     );
                 }
             }catch (SQLException e){
@@ -156,7 +172,7 @@ import java.util.Scanner;
 
         private void displayManufacturers(){
 
-            String sql = "SELECT mfrcode, mfrname FROM MANUFACTURER";
+            String sql = "SELECT mfrcode, mfrname FROM manufacturer";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql);
                  ResultSet rs = stmt.executeQuery()) {
@@ -178,7 +194,7 @@ import java.util.Scanner;
 
         private boolean manufacturerExists(String mfrCode) {
 
-            String sql = "SELECT mfrcode FROM MANUFACTURER WHERE mfrcode = ?";
+            String sql = "SELECT mfrcode FROM manufacturer WHERE mfrcode = ?";
 
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
@@ -227,11 +243,14 @@ import java.util.Scanner;
                 double resolution,
                 String nightMode,
                 double frequency,
-                double range) {
+                double range,
+                long loadedRevno,
+                String oldMfrName,
+                String newMfrName) {
 
             String deviceSQL =
                     "UPDATE device SET serialno = ?, mfrcode = ?, " +
-                            "revno = revno + 1 WHERE devno = ?";
+                            "revno = revno + 1 WHERE devno = ? AND revno = ?";
 
             String cameraSQL =
                     "UPDATE camera SET resmp = ?, nightmod = ? WHERE devno = ?";
@@ -246,13 +265,46 @@ import java.util.Scanner;
 
                 try {
 
-                    try (PreparedStatement stmt = conn.prepareStatement(deviceSQL)) {
+                    try (PreparedStatement stmt = conn.prepareStatement(
+                            "SELECT 1 FROM device WHERE mfrcode = ? AND serialno = ? AND devno <> ?")) {
+                        stmt.setString(1, mfrCode);
+                        stmt.setString(2, serial);
+                        stmt.setString(3, deviceNo);
+                        try (ResultSet rs = stmt.executeQuery()) {
+                            if (rs.next()) {
+                                System.out.println("That manufacturer already has this serial number.");
+                                return;
+                            }
+                        }
+                    }
 
+                    try (PreparedStatement stmt = conn.prepareStatement(deviceSQL)) {
                         stmt.setString(1, serial);
                         stmt.setString(2, mfrCode);
                         stmt.setString(3, deviceNo);
+                        stmt.setLong(4, loadedRevno);
 
-                        stmt.executeUpdate();
+                        if (stmt.executeUpdate() != 1) {
+                            conn.rollback();
+                            System.out.println("Record was changed. Reload and try again.");
+                            return;
+                        }
+                    }
+
+                    if (!newMfrName.isEmpty()) {
+                        try (PreparedStatement stmt = conn.prepareStatement(
+                                "UPDATE manufacturer SET mfrname = ? " +
+                                        "WHERE mfrcode = ? AND mfrname = ?")) {
+                            stmt.setString(1, newMfrName);
+                            stmt.setString(2, mfrCode);
+                            stmt.setString(3, oldMfrName);
+
+                            if (stmt.executeUpdate() != 1) {
+                                conn.rollback();
+                                System.out.println("Manufacturer was changed. Try again.");
+                                return;
+                            }
+                        }
                     }
 
                     if (deviceType.equals("Camera")) {
