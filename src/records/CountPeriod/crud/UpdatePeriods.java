@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Scanner;
 import java.util.function.BooleanSupplier;
@@ -20,6 +21,8 @@ import records.CountPeriod.Direction;
 import records.CountPeriod.Method;
 import records.CountPeriod.PeriodNo;
 import records.CountPeriod.Status;
+import records.CountPeriod.crud.PeriodLock.Rejected;
+
 
 public class UpdatePeriods {
     private static final int MAX_NOTES = 255;
@@ -44,23 +47,8 @@ public class UpdatePeriods {
         this.correctionAuthorized = correctionAuthorized;
     }
 
-    @FunctionalInterface
-    private interface SqlAction {
-        void run() throws SQLException;
-    }
-
-    private void inTransaction(SqlAction action) throws SQLException {
-        boolean originalAutoCommit = conn.getAutoCommit();
-        try {
-            conn.setAutoCommit(false);
-            action.run();
-            conn.commit();
-        } catch (SQLException | RuntimeException e) {
-            conn.rollback();
-            throw e;
-        } finally {
-            conn.setAutoCommit(originalAutoCommit);
-        }
+    private void inTransaction(PeriodLock.SqlAction action) throws SQLException {
+        PeriodLock.inTransaction(conn, action);
     }
 
     public void run() {
@@ -72,9 +60,8 @@ public class UpdatePeriods {
             }
             System.out.println("[0] Exit");
 
-            int choice = readInt("Choose an option: ");
-
             try {
+                int choice = readInt("Choose an option: ");
                 switch (choice) {
                     case 1 -> manageDrafts();
                     case 2 -> reopenCompletedPeriod();
@@ -83,11 +70,15 @@ public class UpdatePeriods {
                     }
                     default -> System.out.println("Invalid selection.");
                 }
-            } catch (SQLException | IllegalArgumentException e) {
+            } catch (NoSuchElementException e) {
+                System.out.println("No more input; leaving period management.");
+                return;
+            } catch (SQLException | IllegalArgumentException | Rejected e) {
                 System.out.println("Could not complete operation: " + e.getMessage());
             }
         }
     }
+
 
     // ---------------------------------------------------------------- drafts
 
@@ -191,20 +182,16 @@ public class UpdatePeriods {
         // Then lock, re-check everything, and write.
         inTransaction(() -> {
             CountPeriod period = getAndLockPeriod(periodNo);
+            requireDraftAtRevision(period, seenRevNo);
 
-            if (!isStillDraftAtRevision(period, seenRevNo)) {
-                return;
-            }
             if (!endMatchesStart(period)) {
-                System.out.println("This period's end is not exactly 15 minutes after its start; "
+                throw new Rejected("This period's end is not exactly 15 minutes after its start; "
                         + "fix the data before editing.");
-                return;
             }
             if (deviceToSave != null && !PeriodRules.isDeviceEligible(
                     conn, deviceToSave, period.getStartAt(), periodNo, true)) {
-                System.out.println("That device is no longer eligible (inactive or already assigned "
+                throw new Rejected("That device is no longer eligible (inactive or already assigned "
                         + "to an overlapping period). Try again.");
-                return;
             }
 
             String sql = """
@@ -212,6 +199,7 @@ public class UpdatePeriods {
                     SET method = ?, devno = ?, notes = ?, revno = revno + 1
                     WHERE periodno = ? AND status = ? AND revno = ?
                     """;
+            int updated;
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, methodToSave.name());
                 stmt.setString(2, deviceToSave);
@@ -219,66 +207,65 @@ public class UpdatePeriods {
                 stmt.setString(4, periodNo);
                 stmt.setString(5, Status.Draft.name());
                 stmt.setInt(6, seenRevNo);
-
-                if (stmt.executeUpdate() != 1) {
-                    System.out.println("Period was changed by someone else. Reload and try again.");
-                    return;
-                }
+                updated = stmt.executeUpdate();
             }
-            System.out.println("Draft updated; revision number increased.");
+            if (updated != 1) {
+                throw new Rejected("Period was changed by someone else. Reload and try again.");
+            }
         });
+        System.out.println("Draft updated; revision number increased.");
     }
 
     private void lockInDraft(String periodNo, int seenRevNo) throws SQLException {
-        // Preview the checks first so the operator isn't asked to confirm something that will fail.
+        // Preview the checks first (read-only, no lock) so the operator isn't asked
+        // to confirm something that will fail.
         CountPeriod current = getPeriod(periodNo);
 
         if (!isStillDraftAtRevision(current, seenRevNo)) {
             return;
         }
-        if (!periodReadyToComplete(current, false)) {
-            return;
-        }
-        if (!countsAreCompleteAndValid(periodNo)) {
-            return;
-        }
+        periodReadyToComplete(current, false);
+        countsAreCompleteAndValid(periodNo, false);
 
         if (!confirm("Lock this period in as Completed? Type LOCK to confirm: ", "LOCK")) {
             System.out.println("Period left as Draft.");
             return;
         }
 
+        // Parent first, then children: same order as every count write.
         inTransaction(() -> {
             CountPeriod period = getAndLockPeriod(periodNo);
-
-            if (!isStillDraftAtRevision(period, seenRevNo)) {
-                return;
-            }
-            if (!periodReadyToComplete(period, true)) {
-                return;
-            }
-            if (!countsAreCompleteAndValid(periodNo)) {
-                return;
-            }
+            requireDraftAtRevision(period, seenRevNo);
+            periodReadyToComplete(period, true);
+            countsAreCompleteAndValid(periodNo, true);
 
             String sql = """
                     UPDATE countperiod
                     SET status = ?, revno = revno + 1
                     WHERE periodno = ? AND status = ? AND revno = ?
                     """;
+            int updated;
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, Status.Completed.name());
                 stmt.setString(2, periodNo);
                 stmt.setString(3, Status.Draft.name());
                 stmt.setInt(4, seenRevNo);
-
-                if (stmt.executeUpdate() != 1) {
-                    System.out.println("Period was changed by someone else. Reload and try again.");
-                    return;
-                }
+                updated = stmt.executeUpdate();
             }
-            System.out.println("Period locked in as Completed.");
+            if (updated != 1) {
+                throw new Rejected("Period was changed by someone else. Reload and try again.");
+            }
         });
+        System.out.println("Period locked in as Completed.");
+    }
+
+    private static void requireDraftAtRevision(CountPeriod period, int seenRevNo) {
+        if (period == null || period.getStatus() != Status.Draft) {
+            throw new Rejected("The period is no longer a Draft.");
+        }
+        if (period.getRevNo() != seenRevNo) {
+            throw new Rejected("The period was changed by someone else. Reload and try again.");
+        }
     }
 
     private void reopenCompletedPeriod() throws SQLException {
@@ -317,12 +304,6 @@ public class UpdatePeriods {
         }
 
         String newNotes = appendNote(seen.getNotes(), "Correction by " + who + ": " + reason);
-        if (newNotes.length() > MAX_NOTES) {
-            System.out.println("Existing notes plus this reason exceed " + MAX_NOTES
-                    + " characters. Shorten the reason.");
-            return;
-        }
-
         int seenRevNo = seen.getRevNo();
 
         System.out.println("This will reopen the period as Draft; it must be re-completed.");
@@ -336,9 +317,13 @@ public class UpdatePeriods {
 
             if (period == null || period.getStatus() != Status.Completed
                     || period.getRevNo() != seenRevNo) {
-                System.out.println("Completed period not found or changed by someone else. "
+                throw new Rejected("Completed period not found or changed by someone else. "
                         + "Reload and try again.");
-                return;
+            }
+
+            if (newNotes.length() > MAX_NOTES) {
+                throw new Rejected("Existing notes plus this reason exceed " + MAX_NOTES
+                        + " characters. Shorten the reason.");
             }
 
             String sql = """
@@ -346,22 +331,23 @@ public class UpdatePeriods {
                     SET notes = ?, status = ?, revno = revno + 1
                     WHERE periodno = ? AND status = ? AND revno = ?
                     """;
+            int updated;
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, newNotes);
                 stmt.setString(2, Status.Draft.name());
                 stmt.setString(3, periodNo);
                 stmt.setString(4, Status.Completed.name());
                 stmt.setInt(5, seenRevNo);
-
-                if (stmt.executeUpdate() != 1) {
-                    System.out.println("Correction was not applied.");
-                    return;
-                }
+                updated = stmt.executeUpdate();
             }
-            System.out.println("Period reopened as Draft; reason appended to notes. "
-                    + "Use \"View and manage drafts\" to correct it.");
+            if (updated != 1) {
+                throw new Rejected("Correction was not applied.");
+            }
         });
+        System.out.println("Period reopened as Draft; reason appended to notes. "
+                + "Use \"View and manage drafts\" to correct it.");
     }
+
 
     private boolean isStillDraftAtRevision(CountPeriod period, int seenRevNo) {
         if (period == null || period.getStatus() != Status.Draft) {
@@ -381,46 +367,43 @@ public class UpdatePeriods {
 
     // Everything about the period itself that must hold before it can be Completed.
     // lock = true when called inside the completion transaction.
-    private boolean periodReadyToComplete(CountPeriod p, boolean lock) throws SQLException {
+    private void periodReadyToComplete(CountPeriod p, boolean lock) throws SQLException {
         if (!endMatchesStart(p)) {
-            System.out.println("Cannot complete: end must be exactly 15 minutes after start.");
-            return false;
+            throw new Rejected("Cannot complete: end must be exactly 15 minutes after start.");
         }
 
         if (p.getEndAt().isAfter(PeriodRules.now(conn))) {
-            System.out.println("Cannot complete: this interval has not finished yet.");
-            return false;
+            throw new Rejected("Cannot complete: this interval has not finished yet.");
         }
 
         if (p.getMethod() == Method.Device) {
             if (p.getDevNo() == null) {
-                System.out.println("Cannot complete: the Device method requires a device.");
-                return false;
+                throw new Rejected("Cannot complete: the Device method requires a device.");
             }
             // Not checked for "active": the device may have been retired since this was drafted
             if (!PeriodRules.isDeviceValidForCompletion(conn, p.getDevNo(), p.getStartAt(),
                     p.getPeriodNo().toString(), lock)) {
-                System.out.println("Cannot complete: device " + p.getDevNo()
-                    + " overlaps another period.");
-                return false;
+                throw new Rejected("Cannot complete: device " + p.getDevNo()
+                        + " overlaps another period.");
             }
         } else if (p.getDevNo() != null) {
-            System.out.println("Cannot complete: a Manual period must not have a device.");
-            return false;
+            throw new Rejected("Cannot complete: a Manual period must not have a device.");
         }
-        return true;
     }
 
-    private boolean countsAreCompleteAndValid(String periodNo) throws SQLException {
+    // lock = true only inside the completion transaction (after the parent row is locked).
+    // The preview runs in autocommit, where FOR UPDATE would release instantly, so it only reads.
+    private void countsAreCompleteAndValid(String periodNo, boolean lock) throws SQLException {
         List<String> required = PeriodRules.requiredClasses(conn);
-        Map<String, Integer> counts = new HashMap<>();
+        Map<String, Long> counts = new HashMap<>();
 
-        String sql = "SELECT vehclass, vehicles FROM vehcount WHERE periodno = ? FOR UPDATE";
+        String sql = "SELECT vehclass, vehicles FROM vehcount WHERE periodno = ?"
+                + (lock ? " FOR UPDATE" : "");
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, periodNo);
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
-                    int v = rs.getInt("vehicles");
+                    long v = rs.getLong("vehicles");   // unsigned column: can exceed int range
                     counts.put(rs.getString("vehclass"), rs.wasNull() ? null : v);
                 }
             }
@@ -437,16 +420,14 @@ public class UpdatePeriods {
         }
 
         if (!missing.isEmpty()) {
-            System.out.println("Cannot complete: " + (required.size() - missing.size()) + " of "
+            throw new Rejected("Cannot complete: " + (required.size() - missing.size()) + " of "
                     + required.size() + " vehicle categories recorded. Missing: " + missing);
-            return false;
         }
         if (!invalid.isEmpty()) {
-            System.out.println("Cannot complete: blank or negative counts for " + invalid);
-            return false;
+            throw new Rejected("Cannot complete: blank or negative counts for " + invalid);
         }
-        return true;
     }
+
 
     private List<CountPeriod> getPeriodsByStatus(Status status) throws SQLException {
         List<CountPeriod> periods = new ArrayList<>();
@@ -474,6 +455,7 @@ public class UpdatePeriods {
         }
     }
 
+    // Must be called inside inTransaction, or the lock is released immediately.
     private CountPeriod getAndLockPeriod(String periodNo) throws SQLException {
         String sql = SELECT_COLS + "WHERE periodno = ? FOR UPDATE";
 

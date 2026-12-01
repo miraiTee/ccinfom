@@ -546,6 +546,7 @@ public class App {
             System.out.println("[ 1 ] : Check Records");
             System.out.println("[ 2 ] : Check Reports");
         }
+
         System.out.println("[ 3 ] : Change Password");
         System.out.println("[ 4 ] : Switch Account");
         System.out.println("[ 5 ] : Quit App");

@@ -73,6 +73,29 @@ SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY,ERROR_FOR_DIVISIO
 CREATE DATABASE IF NOT EXISTS G10_edsatraffic;
 USE G10_edsatraffic;
 
+CREATE TABLE periodcorrection (
+    correctionno VARCHAR(16) PRIMARY KEY,
+
+    periodno VARCHAR(16) NOT NULL,
+
+    requestedby VARCHAR(16) NOT NULL,
+    requestdate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reason VARCHAR(255) NOT NULL,
+
+    status ENUM('Pending', 'Approved', 'Rejected')
+        NOT NULL DEFAULT 'Pending',
+
+    reviewedby VARCHAR(16) NULL,
+    reviewdate DATETIME NULL,
+    reviewnote VARCHAR(255) NULL,
+
+    revno INT NOT NULL DEFAULT 1,
+
+    CONSTRAINT fk_periodcorrection_countperiod
+        FOREIGN KEY (periodno)
+        REFERENCES countperiod(periodno)
+);
+
 CREATE TABLE `barangay` (
  brgycode VARCHAR(8) NOT NULL PRIMARY KEY,
  brgyname VARCHAR(80) NOT NULL,
