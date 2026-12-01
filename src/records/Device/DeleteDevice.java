@@ -142,3 +142,4 @@ import java.util.Scanner;
                 System.out.println("Error deactivating device: " + e.getMessage());
             }
         }
+    }
