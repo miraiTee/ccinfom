@@ -17,16 +17,13 @@ Compile src then run at bin
 
 ## Setup
 
-1. Install Java and MySQL Server.
-2. Create the project database: `[database name]`.
-3. Run the SQL setup script: `[path to schema/setup SQL file]`.
+1. Install Java and MySQL Server 8.0.
 4. Configure the database connection in `[configuration file or location]`.
 5. Compile and run the application using the instructions below.
 
 # Database Schema:
 
 <img width="467" height="639" alt="Screenshot 2026-12-01 172750" src="\db_files\update\GROUP10-Project-Data-Model.png" />
-
 
 # Records:
 - Count Periods

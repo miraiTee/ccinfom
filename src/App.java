@@ -44,15 +44,15 @@ public class App {
 
 
     private static void handleLogin() {
-
-
-        Profile profile = enterProfile();
-        Database database = new Database();
+    Profile profile = enterProfile();
+    Database database = new Database();
         try {
+            database.ensureExists(profile.getUsername(), profile.getPassword());
+
             Connection conn = DriverManager.getConnection(database.getURL(), profile.getUsername(), profile.getPassword());
             Session.startSession(profile, conn);
             System.out.println("Logged in successfully.");
-        } catch (SQLException e) {
+        } catch (SQLException | java.io.IOException e) {
             System.out.println("Login failed: " + e.getMessage());
         }
     }
