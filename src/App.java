@@ -11,6 +11,7 @@ import records.Point.PointRecords;
 import reports.CompletedPoint.CICReport;
 import reports.DeviceReport.DeviceReport;
 import reports.PointCounts.PointCountsReport;
+import records.VehCount.VehCountRecords;
 
 
 public class App {
@@ -76,7 +77,8 @@ public class App {
                     countPeriodRecords.run();
                     break;
                 case 4:
-                    // vehcount
+                    VehCountRecords vehCountRecords = new VehCountRecords(conn, s);
+                    vehCountRecords.run();
                     break;
                 case 5:
                     //radarcal
