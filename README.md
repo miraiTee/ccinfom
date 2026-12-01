@@ -25,7 +25,8 @@ Compile src then run at bin
 
 # Database Schema:
 
-(to be inserted)
+<img width="467" height="639" alt="Screenshot 2026-12-01 172750" src="\db_files\update\GROUP10-Project-Data-Model.png" />
+
 
 # Records:
 - Count Periods
