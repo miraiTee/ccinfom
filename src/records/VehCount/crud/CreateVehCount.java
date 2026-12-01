@@ -4,22 +4,39 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Scanner;
 
+/**
+ * Handles the creation of vehicle-count records.
+ */
 public class CreateVehCount {
 
+    /** Database connection. */
     private final Connection conn;
+
+    /** Scanner for user input. */
     private final Scanner scanner;
 
+    /** Permitted vehicle classifications. */
     private static final String[] VEHICLE_CLASSES = {
         "Car", "Motorcycle", "Bus", "Jeepney", "Truck", "Other"
     };
 
+    /**
+     * Constructs the vehicle-count creation handler.
+     *
+     * @param conn database connection
+     * @param scanner shared scanner
+     */
     public CreateVehCount(Connection conn, Scanner scanner) {
         this.conn = conn;
         this.scanner = scanner;
     }
 
+    /**
+     * Executes the vehicle-count creation process.
+     */
     public void run() {
         System.out.println("\n========== CREATE VEHICLE COUNT ==========");
 
@@ -29,7 +46,7 @@ public class CreateVehCount {
             return;
         }
 
-        String vehClass = selectVehicleClass();
+        String vehClass = selectVehicleClass(periodNo);
 
         if (vehClass == null) {
             return;
@@ -51,67 +68,97 @@ public class CreateVehCount {
         saveRecord(periodNo, vehClass, vehicles, notes);
     }
 
+    /**
+     * Displays available Draft periods and their related details.
+     *
+     * @return selected period number, or null if no valid selection exists
+     */
     private String selectDraftPeriod() {
         String sql = """
-                SELECT periodno, pointno, directn, startat
-                FROM countperiod
-                WHERE status = 'Draft'
-                ORDER BY startat
+                SELECT
+                    cp.periodno,
+                    cp.pointno,
+                    p.pointnam,
+                    p.coverage,
+                    cp.directn,
+                    cp.startat,
+                    cp.endat,
+                    cp.method,
+                    cp.devno,
+                    d.serialno
+                FROM countperiod cp
+                JOIN point p
+                    ON cp.pointno = p.pointno
+                LEFT JOIN device d
+                    ON cp.devno = d.devno
+                WHERE cp.status = 'Draft'
+                ORDER BY cp.startat
                 """;
+
+        ArrayList<String> periodNumbers = new ArrayList<>();
 
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
             System.out.println("\nAvailable Draft Periods:");
 
-            int count = 0;
-
             while (rs.next()) {
-                count++;
+                periodNumbers.add(rs.getString("periodno"));
 
-                System.out.println("[" + count + "] "
-                        + rs.getString("periodno")
-                        + " | Point: " + rs.getString("pointno")
-                        + " | Direction: " + rs.getString("directn")
-                        + " | Start: " + rs.getTimestamp("startat"));
+                System.out.println("\n[" + periodNumbers.size() + "] "
+                        + rs.getString("periodno"));
+
+                System.out.println("Point: "
+                        + rs.getString("pointno")
+                        + " - " + rs.getString("pointnam"));
+
+                System.out.println("Coverage: "
+                        + rs.getString("coverage"));
+
+                System.out.println("Direction: "
+                        + rs.getString("directn"));
+
+                System.out.println("Start: "
+                        + rs.getTimestamp("startat"));
+
+                System.out.println("End: "
+                        + rs.getTimestamp("endat"));
+
+                System.out.println("Method: "
+                        + rs.getString("method"));
+
+                String deviceNo = rs.getString("devno");
+
+                if (deviceNo != null) {
+                    System.out.println("Device: "
+                            + deviceNo + " - "
+                            + rs.getString("serialno"));
+                } else {
+                    System.out.println("Device: None");
+                }
             }
 
-            if (count == 0) {
+            if (periodNumbers.isEmpty()) {
                 System.out.println("No Draft periods are available.");
                 return null;
             }
 
-            System.out.print("Select a period: ");
+            System.out.print("\nSelect a period: ");
             String input = scanner.nextLine().trim();
 
-            int choice;
-
             try {
-                choice = Integer.parseInt(input);
+                int choice = Integer.parseInt(input);
+
+                if (choice >= 1 && choice <= periodNumbers.size()) {
+                    return periodNumbers.get(choice - 1);
+                }
+
             } catch (NumberFormatException e) {
                 System.out.println("Invalid selection.");
                 return null;
             }
 
-            if (choice < 1 || choice > count) {
-                System.out.println("Invalid selection.");
-                return null;
-            }
-
-            try (PreparedStatement select = conn.prepareStatement(
-                    "SELECT periodno FROM countperiod "
-                    + "WHERE status = 'Draft' ORDER BY startat")) {
-
-                try (ResultSet selected = select.executeQuery()) {
-                    for (int i = 1; i <= choice; i++) {
-                        selected.next();
-
-                        if (i == choice) {
-                            return selected.getString("periodno");
-                        }
-                    }
-                }
-            }
+            System.out.println("Invalid selection.");
 
         } catch (SQLException e) {
             System.out.println("Error retrieving Draft periods: "
@@ -121,11 +168,60 @@ public class CreateVehCount {
         return null;
     }
 
-    private String selectVehicleClass() {
-        System.out.println("\nAvailable Vehicle Classifications:");
+    /**
+     * Displays only vehicle classifications that have not yet been recorded
+     * for the selected period.
+     *
+     * @param periodNo selected counting period
+     * @return selected vehicle classification, or null if none is available
+     */
+    private String selectVehicleClass(String periodNo) {
+        ArrayList<String> existingClasses = new ArrayList<>();
+        ArrayList<String> availableClasses = new ArrayList<>();
 
-        for (int i = 0; i < VEHICLE_CLASSES.length; i++) {
-            System.out.println("[" + (i + 1) + "] " + VEHICLE_CLASSES[i]);
+        String sql = """
+                SELECT vehclass
+                FROM vehcount
+                WHERE periodno = ?
+                """;
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, periodNo);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    existingClasses.add(rs.getString("vehclass"));
+                }
+            }
+
+        } catch (SQLException e) {
+            System.out.println("Error retrieving existing classifications: "
+                    + e.getMessage());
+            return null;
+        }
+
+        System.out.println("\nVehicle Classifications for " + periodNo + ":");
+
+        for (String vehicleClass : VEHICLE_CLASSES) {
+            if (existingClasses.contains(vehicleClass)) {
+                System.out.println("[RECORDED] " + vehicleClass);
+            } else {
+                availableClasses.add(vehicleClass);
+                System.out.println("[AVAILABLE] " + vehicleClass);
+            }
+        }
+
+        if (availableClasses.isEmpty()) {
+            System.out.println("\nAll six classifications have already "
+                    + "been recorded for this period.");
+            return null;
+        }
+
+        System.out.println("\nAvailable Classifications:");
+
+        for (int i = 0; i < availableClasses.size(); i++) {
+            System.out.println("[" + (i + 1) + "] "
+                    + availableClasses.get(i));
         }
 
         System.out.print("Select classification: ");
@@ -134,8 +230,8 @@ public class CreateVehCount {
         try {
             int choice = Integer.parseInt(input);
 
-            if (choice >= 1 && choice <= VEHICLE_CLASSES.length) {
-                return VEHICLE_CLASSES[choice - 1];
+            if (choice >= 1 && choice <= availableClasses.size()) {
+                return availableClasses.get(choice - 1);
             }
 
         } catch (NumberFormatException e) {
@@ -147,6 +243,11 @@ public class CreateVehCount {
         return null;
     }
 
+    /**
+     * Gets and validates the vehicle count.
+     *
+     * @return valid vehicle count, or null if invalid
+     */
     private Long getVehicleCount() {
         System.out.print("Enter number of vehicles: ");
         String input = scanner.nextLine().trim();
@@ -155,7 +256,8 @@ public class CreateVehCount {
             long vehicles = Long.parseLong(input);
 
             if (vehicles < 0 || vehicles > 4294967295L) {
-                System.out.println("Count must be between 0 and 4294967295.");
+                System.out.println(
+                        "Count must be between 0 and 4294967295.");
                 return null;
             }
 
@@ -167,6 +269,14 @@ public class CreateVehCount {
         }
     }
 
+    /**
+     * Saves a new vehicle-count record for a Draft period.
+     *
+     * @param periodNo selected counting period
+     * @param vehClass selected vehicle classification
+     * @param vehicles vehicle count
+     * @param notes optional notes
+     */
     private void saveRecord(String periodNo, String vehClass,
             long vehicles, String notes) {
 
@@ -188,7 +298,8 @@ public class CreateVehCount {
             int rowsAffected = ps.executeUpdate();
 
             if (rowsAffected > 0) {
-                System.out.println("Vehicle-count record created successfully.");
+                System.out.println(
+                        "Vehicle-count record created successfully.");
             } else {
                 System.out.println("Record was not created. "
                         + "The period may no longer be in Draft status.");
