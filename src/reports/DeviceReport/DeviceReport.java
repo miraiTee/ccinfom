@@ -157,7 +157,7 @@ public class DeviceReport {
                         "AND cp.status = 'Completed' " +
                         "AND cp.method = 'Device' " +
                         "AND cp.startat >= ? " +
-                        "AND cp.startat < ?) " +
+                        "AND cp.startat < DATE_ADD(?, INTERVAL 1 DAY) " +
 
                         "LEFT JOIN vehcount vc " +
                         "ON cp.periodno = vc.periodno " +
@@ -181,7 +181,7 @@ public class DeviceReport {
 
             // Date range
             stmt.setString(1, startDate);
-            stmt.setString(2, LocalDate.parse(endDate).plusDays(1).toString());
+            stmt.setString(2, endDate);
 
             // Optional equipment reference filter
             stmt.setString(3, deviceNo);
